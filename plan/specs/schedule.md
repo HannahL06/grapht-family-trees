@@ -10,18 +10,20 @@ Hours are the real unit; week numbers are projections that slide with actual pac
 |---|---|---|---|---|
 | 1 Backend foundations | 1.1 (2) 1.2 (1) 1.3 (1) 1.4 (1.5) 1.5 (1) 1.6 (1.5) 1.7 (1.5) 1.8 (1.5) 1.9 (1.5) 1.10 (2) 1.11 (1.5) | 16 | 16 | 1–6 |
 | 2 Preliminary UI | 2.1 (1) 2.2 (1) 2.x (4) 2.y (2.5) 2.z (1) 2.3 (1.5) 2.4 (2) 2.5 (2) 2.6 (2.5) 2.7 (3.5) 2.8 (1.5) 2.9 (1.5) 2.10 (1.5) | 25.5 | 41.5 | 7–14 |
-| 3 Algorithm, access, security | 3.1 (1.5) 3.2 (2.5) 3.3 (1.5) 3.4 (1.5) 3.5 (1.5) 3.6 (2) 3.7 (2) 3.8 (1.5) | 14 | 55.5 | 15–18 |
-| 4 UI updates | 4.1 (2) 4.3 (2) 4.4 (3) 4.5 (2) 4.6 (1.5) | 10.5 | 66 | 19–22 |
-| 5 Testing & deploy | 5.1 (1) 5.2 (1) 5.3 (1) 5.4 (2) 5.x (1.5) 5.5 (2) 5.6 (2.5) | 11 | ~77 | 23–25 |
-| 6 Buffer / write-up | 6.1–6.3 | 6–12 | ~83–89 | 26–29 |
+| 3 Algorithm, access, security | 3.0 (2) 3.1 (1.5) 3.2 (2.5) 3.3 (1.5) 3.4 (1.5) 3.5 (1.5) 3.6 (2) 3.7 (2) 3.8 (2) 3.9 (1.5) 3.10 (3) | 21 | 62.5 | 15–21 |
+| 4 UI updates | 4.1 (2) 4.3 (2) 4.4 (3) 4.5 (2) 4.6 (1.5) | 10.5 | 73 | 22–24 |
+| 5 Testing & deploy | 5.1 (1) 5.2 (1) 5.3 (0.5) 5.4 (2) 5.x (1.5) 5.5 (2) 5.6 (2.5) 5.7 (3) | 13.5 | ~86.5 | 25–29 |
+| 6 Buffer / write-up | 6.1–6.3 | 6–12 | ~92.5–98.5 | 30–33 |
 
-**Projected finish: ~week 27–29** (vs. week 16 at 6 hrs/week). Estimates include reviewing and testing agent output; they are guesses until real pace data accumulates.
+**Projected finish: ~week 31–33 at 3 hrs/week** (recent pace has been closer to 6 hrs/week, which would finish much sooner). Estimates include reviewing and testing agent output; they are guesses until real pace data accumulates.
 
 **Re-estimated 2026-11-02, after Phase 1 and Tasks 2.1–2.2:** added 2.x visual design foundation (3 hrs) and 5.x frontend deployment (1.5 hrs); raised 2.7, 4.1 and 4.4 because Sigma.js is renderer-only, so the force layout, hierarchical layout and collapse/expand are assembled by hand instead of coming built in.
 
 **Re-estimated 2026-11-04, after the UI mock-ups:** Phase 2 grew from 14.5 to 24.5 hrs and the projected finish moved by about two weeks. Added: 2.y backend work (marriage year, relatives endpoint, member counts), 2.8 Members page, 2.9 Member page, 2.10 Landing page; 2.x grew to 4 hrs for the Tailwind foundation, and 2.4–2.6 grew because the screens and add/edit/delete flows are richer than the old plain forms. Removed 4.2 (covered by 2.5, 2.6 and 2.9) and trimmed 4.6 to a consistency pass.
 
 **Re-estimated 2026-12-07, before Phase 3:** added relationship-route highlighting, so the UI can light up every route between two people. 3.2 grew from 1.5 to 2.5 hrs (the new `trace_route` function and its tests) and 4.3 from 1.5 to 2 hrs (highlighting in the graph); about 1.5 hrs in total.
+
+**Re-estimated 2026-12-07, after a review of testing gaps:** about 9.5 hrs added. New: 3.0 test setup (2; unit/integration split, separate Docker test database, shared users), 3.9 parent-loop check (1.5), 3.10 backend test gaps and two bugs they expose (3), 5.7 frontend unit tests with Vitest (3); 3.8 grew by 0.5 to use the refresh token. 5.3 shrank from 1 to 0.5 because the CI workflow is already drafted (unit and integration tests run on every pull request).
 
 ## Re-estimate checkpoints
 - After Task 1.1 (Cypher spike): was it faster or slower than 2 hrs? Adjust Phase 3 up or down.

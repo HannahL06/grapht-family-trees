@@ -22,8 +22,25 @@ grapht/
 │   │                                 #   as plain functions — they take plain data in and out, so tests can
 │   │                                 #   call them directly with no database, even though the file also
 │   │                                 #   has route functions that do touch the database.
-│   ├── tests/
-│   │   └── test_algorithm.py         # Unit tests for the pure classification/matching functions in analysis.py
+│   ├── tests/                        # see "Tests" below
+│   │   ├── unit/                     # plain `pytest`: no database, seconds
+│   │   │   ├── conftest.py           # no-database guard, client, tree_client
+│   │   │   ├── test_security.py      # core/security.py: tokens, password hashing
+│   │   │   ├── test_auth.py          # token rejections on /me, /refresh, /logout
+│   │   │   ├── test_trees.py         # login required on every tree route
+│   │   │   ├── test_people.py        # people request validation
+│   │   │   ├── test_relationships.py # relationship create validation
+│   │   │   ├── test_algorithm.py     # analysis.py pure functions (3.1-3.3)
+│   │   │   └── test_app.py           # health check, /demo
+│   │   └── integration/              # `pytest tests/integration`: separate test database
+│   │       ├── conftest.py           # test-DB settings + safety check, shared users
+│   │       ├── test_auth_integration.py
+│   │       ├── test_trees_integration.py
+│   │       ├── test_people_integration.py
+│   │       ├── test_relationships_integration.py
+│   │       ├── test_analysis_integration.py           # real get_parents query, graph
+│   │       ├── test_relationship_path_integration.py  # 3.4 endpoint
+│   │       └── test_seed_integration.py               # seed script runs cleanly
 │   ├── seed/
 │   │   └── seed.py                   # Seed script: creates test data in AuraDB
 │   ├── .env                          # Secrets — NOT committed
@@ -53,10 +70,14 @@ grapht/
 │   │   │   ├── MembersPage.jsx       # Table of the current tree's people
 │   │   │   ├── MemberPage.jsx        # One person: details + family links
 │   │   │   └── Styleguide.jsx        # Dev-only: every ui/ component in both themes
+│   │   ├── **/*.test.js              # Vitest unit tests, next to the file they test
+│   │   │                             #   (api/client.test.js, graph/build.test.js, ...)
 │   │   ├── theme.js                  # data-theme toggle, saved choice, token reader for Sigma
 │   │   ├── index.css                 # Tailwind import + design tokens (light / dark)
 │   │   ├── App.jsx                   # Router setup
 │   │   └── main.jsx                  # Entry point
+│   ├── e2e/
+│   │   └── critical-flow.spec.js     # Playwright end-to-end test (Task 5.5)
 │   ├── index.html
 │   ├── vite.config.js
 │   └── package.json
@@ -79,6 +100,14 @@ grapht/
 - All Cypher is fully parameterized — no string interpolation. Every tree-scoped query takes `tree_id` (see "Tree isolation" in `design.md`).
 - Shared infrastructure stays in `core/`: the Neo4j driver (`db.py`), settings (`config.py`), password/JWT helpers (`security.py`), and FastAPI dependencies (`dependencies.py`). Feature files import from `core/`, not the other way around.
 - `analysis.py` keeps its relationship-classification functions as plain functions that take and return plain data (dicts, lists) with no database calls inside them — not a separate file, just written so tests can call them directly without touching Neo4j.
+
+## Tests
+- **Unit or integration:** a test needs the database only if the behaviour it checks lives in Cypher (a `MERGE`, a tree-isolation `WHERE`, a cascade delete). Anything rejected before a query runs (login checks, request validation) and every pure function is a unit test. Faking the database for Cypher behaviour would test the fake, not the query.
+- **Backend files mirror the feature files:** each feature gets `tests/unit/test_<feature>.py` and, if it touches the database, `tests/integration/test_<feature>_integration.py`. The `_integration` suffix keeps file names unique across the two folders (pytest requires that) and shows the suite at a glance.
+- **Unit tests never reach Neo4j:** `tests/unit/conftest.py` switches the database off, so a test that reaches a query fails instead of calling it. Route tests that need tree access replace the access check with `app.dependency_overrides`.
+- **Integration tests never touch real data:** they run against a separate test database (a local Neo4j in Docker; a throwaway service container in CI), configured with `NEO4J_TEST_*` settings, and refuse to run if those point at the real database.
+- **Frontend:** Vitest unit tests sit next to the file they test (`*.test.js`); Playwright end-to-end tests live in `frontend/e2e/` so Vitest doesn't pick them up.
+- **Running them:** `pytest` (backend unit, every change), `pytest tests/integration` (backend integration: locally when touching Cypher, and in CI on every pull request), `npm test` (frontend unit), `npx playwright test` (end-to-end).
 
 ## Notes
 - Backend and frontend are separate — frontend calls backend via REST

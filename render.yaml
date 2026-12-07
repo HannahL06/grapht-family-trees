@@ -14,7 +14,9 @@ services:
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /
+    # Runs a trivial Neo4j query, so a deploy that can't reach the database
+    # fails instead of going live. (`/` only shows the process is up.)
+    healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9

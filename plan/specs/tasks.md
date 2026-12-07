@@ -229,7 +229,19 @@ Create a second AuraDB Free instance to use as a staging/practice environment, s
 
 ---
 
-## Phase 3 — Algorithm, Access Control, Security (~13 hrs, ~weeks 15–18)
+## Phase 3 — Algorithm, Access Control, Security (~21 hrs, ~weeks 15–21)
+
+### 3.0 Test setup: unit/integration split, test database, shared users [~]
+Do this before the integration tests of 3.4 onward, so no test writes to AuraDB again. Layout and rules: `structure.md`, "Tests".
+
+- **Done:** tests split into `tests/unit/` (plain `pytest`, no database, seconds) and `tests/integration/` (`pytest tests/integration`); `pytest.ini` runs only unit tests by default; tests that need no database (login checks, request validation) moved to `tests/unit/test_api_validation.py` behind a no-database guard; `.github/workflows/ci.yml` drafted (Task 5.3).
+- **Test database:** a local Neo4j in Docker (`docker run -d --name grapht-test-neo4j -p 7688:7687 -e NEO4J_AUTH=neo4j/<password> neo4j:5`). New settings `NEO4J_TEST_URI`, `NEO4J_TEST_USERNAME`, `NEO4J_TEST_PASSWORD` in a gitignored `backend/.env.test` (placeholders in `.env.example`). `tests/integration/conftest.py` points the app at them before it is imported; skips the integration tests with a how-to message if they're missing, refuses to run if they match the real database, and only then wipes the test database at the start of a run.
+- **Shared users:** register two users once per run (an owner, and a second user for cross-user checks) instead of one per test; only the registration/login tests create their own.
+- **File layout:** split `unit/test_api_validation.py` into `unit/test_auth.py`, `test_trees.py`, `test_people.py`, `test_relationships.py` (fixtures into `unit/conftest.py`); rename `unit/test_health.py` to `test_app.py`; split `integration/test_integration.py` by its section headings into `test_auth_integration.py`, `test_trees_integration.py`, `test_people_integration.py`, `test_relationships_integration.py`, `test_analysis_integration.py`; rename `test_relationship_path.py` to `test_relationship_path_integration.py`. Tests are moved, not changed.
+
+**Done when:** `pytest tests/integration` passes against the Docker test database with AuraDB untouched (no new users, trees or people there), registers only the users the auth tests need, and runs clearly faster than the old ~5 minutes; the files match `structure.md`.
+
+---
 
 ### 3.1 Cypher BFS ancestor query [ ]
 **Agent brief:** In `backend/app/analysis.py`, write a `get_parents(person_ids, tree_id)` function (Cypher, via `core/db.py`) that returns the parents of a whole set of people as `(parent_id, child_id)` pairs, and a `get_ancestors(person_id, tree_id)` function that uses it to find all ancestors of a given person via `PARENT_OF` edges, bounded to 22 generations. Edges point parent → child, so match `(parent)-[:PARENT_OF]->(child)` on the child side. Include the person themself at distance 0. Return a dict `{ancestor_id: {distance: set_of_child_ids}}`: every distance at which the ancestor was reached, and for each, the children one generation down it was reached from (the person themself is `{0: set()}`). The child ids are what Task 3.2's `trace_route` walks back down to highlight relationship routes in the UI (see `design.md`, Route tracing).
@@ -241,7 +253,7 @@ Create a second AuraDB Free instance to use as a staging/practice environment, s
 ---
 
 ### 3.2 Ancestor intersection and path finding (Python) [ ]
-**Agent brief:** In `backend/app/analysis.py`, write `find_common_ancestors` as a pure function — plain data in, plain data out, no database calls inside it (see `structure.md`) — so it stays unit-testable with plain dicts even though it lives in the same file as the route functions. `find_common_ancestors(ancestors_a, ancestors_b)` that takes two ancestor dicts `{id: {distance: set_of_child_ids}}` (each includes the person themself at distance 0, as returned by Task 3.1; the distances are the inner dict's keys) and returns a list of `{ancestor_id, depth_a, depth_b}` for every common ancestor and every distinct (distance in A, distance in B) combination. Direct-line rule: if any common ancestor has distance 0 for either person, one is the other's ancestor, so return only the results where a distance is 0 and ignore the rest (see `design.md`). If both people are the same person, return an empty list (the API handles that case before calling). Write unit tests in `backend/tests/test_algorithm.py` covering: direct parent-child (one person is ancestor of the other, e.g. a child vs. their mother must not also return the grandparents as an uncle/aunt relationship), siblings (one common parent), first cousins (one common grandparent), and a double-cousin case (two common grandparents from different lines).
+**Agent brief:** In `backend/app/analysis.py`, write `find_common_ancestors` as a pure function — plain data in, plain data out, no database calls inside it (see `structure.md`) — so it stays unit-testable with plain dicts even though it lives in the same file as the route functions. `find_common_ancestors(ancestors_a, ancestors_b)` that takes two ancestor dicts `{id: {distance: set_of_child_ids}}` (each includes the person themself at distance 0, as returned by Task 3.1; the distances are the inner dict's keys) and returns a list of `{ancestor_id, depth_a, depth_b}` for every common ancestor and every distinct (distance in A, distance in B) combination. Direct-line rule: if any common ancestor has distance 0 for either person, one is the other's ancestor, so return only the results where a distance is 0 and ignore the rest (see `design.md`). If both people are the same person, return an empty list (the API handles that case before calling). Write unit tests in `backend/tests/unit/test_algorithm.py` (already written test-first; make them pass) covering: direct parent-child (one person is ancestor of the other, e.g. a child vs. their mother must not also return the grandparents as an uncle/aunt relationship), siblings (one common parent), first cousins (one common grandparent), and a double-cousin case (two common grandparents from different lines).
 
 Also write `trace_route(ancestors, ancestor_id, distance)`, another pure function: starting at `ancestor_id` at `distance`, follow the recorded child ids down one generation at a time to the person (distance 0), and return `(edges, route_count)`, where `edges` is the set of `(parent_id, child_id)` pairs on every route and `route_count` is the number of distinct routes. Count routes by summing children's counts (memoized per person and distance), never by listing routes, so it stays fast under pedigree collapse (see `design.md`, Route tracing). Tests: a single route gives a straight chain with `route_count` 1; Uma → Ada in the seed shape gives 6 edges and `route_count` 2 (through Eli→Cora and through Ivy→Dan); a direct line (Eli vs. his mother Cora) gives just the one-sided chain.
 
@@ -250,14 +262,14 @@ Also write `trace_route(ancestors, ancestor_id, distance)`, another pure functio
 ---
 
 ### 3.3 Relationship classification (Python) [ ]
-**Agent brief:** In `backend/app/analysis.py`, write a function `classify_relationship(depth_a, depth_b)` that takes two generation distances and returns a human-readable relationship label string. Rules: if one depth is 0 and other is 1 → "parent" or "child"; both 1 → "sibling"; one is 2 and other is 1 → "aunt/uncle" or "niece/nephew"; both equal n≥2 → "{n-1} cousin" (e.g., both 2 → "1st cousin", both 3 → "2nd cousin"); unequal where both≥2 → "{min-1} cousin {|diff|} times removed". Write unit tests for all these cases plus a "2nd cousin once removed" case.
+**Agent brief:** In `backend/app/analysis.py`, write a function `classify_relationship(depth_a, depth_b)` that takes two generation distances and returns a human-readable relationship label string. Rules: if one depth is 0 and other is 1 → "parent" or "child"; both 1 → "sibling"; one is 2 and other is 1 → "aunt/uncle" or "niece/nephew"; both equal n≥2 → "{n-1} cousin" (e.g., both 2 → "1st cousin", both 3 → "2nd cousin"); unequal where both≥2 → "{min-1} cousin {|diff|} times removed". Write unit tests for all these cases plus a "2nd cousin once removed" case, in `backend/tests/unit/test_algorithm.py` (already written test-first, including grandparents, great-aunts/uncles and higher removals).
 
 **Done when:** `pytest` passes all classification tests.
 
 ---
 
 ### 3.4 Relationship-path API endpoint [ ]
-**Agent brief:** In `backend/app/analysis.py`, implement `GET /trees/{tree_id}/relationship-path?person_a={id}&person_b={id}`. It should: call `get_ancestors` for both people, call `find_common_ancestors`, then call `classify_relationship` and `trace_route` (once toward each person) for each common ancestor, and return a list of `{ancestor_id, ancestor_name, label, route_count, edges}` objects, where `edges` is the combined `[[parent_id, child_id], …]` from both sides and `route_count` is routes to A × routes to B. If no common ancestors are found, return an empty list with a message. Require authentication. Test against seed data for the cousin-marriage pair — should return multiple paths.
+**Agent brief:** In `backend/app/analysis.py`, implement `GET /trees/{tree_id}/relationship-path?person_a={id}&person_b={id}`. It should: call `get_ancestors` for both people, call `find_common_ancestors`, then call `classify_relationship` and `trace_route` (once toward each person) for each common ancestor, and return a list of `{ancestor_id, ancestor_name, label, route_count, edges}` objects, where `edges` is the combined `[[parent_id, child_id], …]` from both sides and `route_count` is routes to A × routes to B. If no common ancestors are found, return an empty list with a message. Require authentication. Test against seed data for the cousin-marriage pair — should return multiple paths. Endpoint tests: `backend/tests/integration/test_relationship_path_integration.py` (already written test-first). Also add one test of the real `get_parents` query (edge direction, parents in other trees ignored) to `test_analysis_integration.py`; until now it has only run against a fake.
 
 **Done when:** The endpoint returns multiple relationship paths for the cousin-marriage pair in the seed data, with correct labels, and each path's edges form connected chains from the ancestor (Ada or Bram) down to both Eli and Ivy.
 
@@ -287,20 +299,54 @@ Before building access control (3.5–3.7), stop and reconsider the flat one-fil
 ### 3.7 Access enforcement [ ]
 **Agent brief:** Update `backend/app/core/dependencies.py` (the tree-access lookup itself can call a function defined in `access.py`). Replace the stub `get_accessible_trees` with a real implementation: query Neo4j for all Trees the current user has a `HAS_ACCESS` relationship to (any role). Inject this dependency into all `/trees/**` endpoints. For write operations (POST/PATCH/DELETE on people, relationships), add a check that the current user's role on that tree is "editor" or "owner" — return 403 if not. For read operations, any role (including "viewer") is sufficient.
 
-**Cross-tree test:** with two users each owning a tree, user A must get 403/404 on every tree B endpoint (people, relationships, graph, relationship-path, access), including when using a valid tree B person ID in a URL under tree A. Add this as a pytest test or a written manual checklist.
+**Cross-tree test:** with two users each owning a tree, user A must get 403/404 on every tree B endpoint (people, relationships, graph, relationship-path, access), including when using a valid tree B person ID in a URL under tree A. Add it as pytest tests in `backend/tests/integration/test_access_integration.py` (access endpoints and roles) alongside `tests/unit/test_access.py` for anything rejected before a query.
 
 **Done when:** A viewer account cannot add a person (gets 403). An editor account can. An owner can do everything. The cross-tree test passes.
 
 ---
 
 ### 3.8 Security hardening [ ]
-**Agent brief:** Audit the backend for these security issues and fix any found: (0) Email validation — in `auth.py`, change `UserCreate.email` from plain `str` to Pydantic's `EmailStr` (requires the `email-validator` package; add it to `requirements.txt`), so a malformed email is rejected at the API boundary instead of being stored as-is. (This was deliberately left as a plain `str` in Task 1.5 — fix it here, alongside the other security items, rather than earlier.) (1) Cypher injection — search all `.py` files for any Cypher queries built with string formatting or f-strings; replace with parameterized queries using the `neo4j` driver's parameter syntax `{param_name}`. (2) CORS — in `main.py`, configure `CORSMiddleware` to allow only `http://localhost:5173` (dev) and the production frontend URL (placeholder for now). (3) Auth endpoint rate limiting — add `slowapi` rate limiting to `POST /auth/login` and `POST /auth/register`. (4) `.gitignore` — verify `.env` is listed (plus `.venv/`, `__pycache__/`, `node_modules/`). (5) Create `.env.example` with all required env var names and placeholder values. (6) Token storage — the React app keeps login tokens in `localStorage` (Task 2.2), which any injected script on the page can read. Review the options (e.g. keep the short-lived access token in memory only and store the refresh token in an `httpOnly` cookie set by the backend) and either adopt one or record why `localStorage` is acceptable for now. If adopted, it also changes Tasks 2.2/2.3 and the backend login/refresh routes.
+**Agent brief:** Audit the backend for these security issues and fix any found: (0) Email validation — in `auth.py`, change `UserCreate.email` from plain `str` to Pydantic's `EmailStr` (requires the `email-validator` package; add it to `requirements.txt`), so a malformed email is rejected at the API boundary instead of being stored as-is. (This was deliberately left as a plain `str` in Task 1.5 — fix it here, alongside the other security items, rather than earlier.) (1) Cypher injection — search all `.py` files for any Cypher queries built with string formatting or f-strings; replace with parameterized queries using the `neo4j` driver's parameter syntax `{param_name}`. (2) CORS — in `main.py`, configure `CORSMiddleware` to allow only `http://localhost:5173` (dev) and the production frontend URL (placeholder for now). (3) Auth endpoint rate limiting — add `slowapi` rate limiting to `POST /auth/login` and `POST /auth/register`. (4) `.gitignore` — verify `.env` is listed (plus `.venv/`, `__pycache__/`, `node_modules/`). (5) Create `.env.example` with all required env var names and placeholder values. (6) Token storage — the React app keeps login tokens in `localStorage` (Task 2.2), which any injected script on the page can read. Review the options (e.g. keep the short-lived access token in memory only and store the refresh token in an `httpOnly` cookie set by the backend) and either adopt one or record why `localStorage` is acceptable for now. If adopted, it also changes Tasks 2.2/2.3 and the backend login/refresh routes. (7) Refresh token unused — the frontend stores the refresh token but never calls `/auth/refresh`: on any 401, `api/client.js` clears the tokens and redirects to `/login`, so users are logged out every 60 minutes when the access token expires. Make the 401 handler try one refresh and retry the request before logging out (whatever item 6 decides about storage), with a Vitest test in `src/api/client.test.js`.
 
-**Done when:** Grep for f-string Cypher queries returns nothing. CORS rejects requests from an unlisted origin. `.env` is not tracked by git. The token-storage decision is written in `design.md`.
+**Done when:** Grep for f-string Cypher queries returns nothing. CORS rejects requests from an unlisted origin. `.env` is not tracked by git. The token-storage decision is written in `design.md`. After the access token expires, the app refreshes it instead of logging the user out.
 
 ---
 
-## Phase 4 — UI Updates (~10 hrs, ~weeks 19–22)
+### 3.9 Parent-loop check (cycle prevention) [ ]
+**Agent brief:** Nothing stops A→B and B→A as `PARENT_OF` today, so a person can become their own ancestor (`design.md` deferred this check until Task 3.1's ancestor walk existed; it does now). In `create_relationship` (`relationships.py`), before creating `PARENT_OF` from parent P to child C, reject it with 400 if C is P or one of P's ancestors: reuse `get_ancestors(P, tree_id)` and check whether C is in it, rather than writing a second traversal. Also make `get_ancestors` safe on data that already contains a loop: it must still stop (the 22-generation cap already bounds it) and should not report the person as their own ancestor.
+
+Tests: `tests/integration/test_relationships_integration.py` (A→B then B→A is rejected; a longer loop A→B→C then C→A is rejected; a normal grandparent edge is still allowed) and `tests/unit/test_algorithm.py` (`get_ancestors` on looped fake data stops and leaves the person only at distance 0).
+
+**Done when:** Both loop cases return 400 and create nothing; the tests pass; the cycle-prevention line in `design.md` says it's enforced.
+
+---
+
+### 3.10 Backend test gaps (and two bugs they expose) [ ]
+**Agent brief:** Close the gaps found when the backend was reviewed for missing tests (Dec 2026). File names follow `structure.md`, "Tests". Fix the two bugs first, test-first: write the failing test, then the fix.
+
+**Bugs:**
+- **Clearing a person's name breaks the tree.** `PersonUpdate.name` accepts `null`, so `PATCH .../people/{id}` with `{"name": null}` stores a nameless person, fails with a 500 (the response requires a name) and makes every later people list for that tree fail too. Reject a null name with 422. Unit test in `unit/test_people.py`.
+- **The seed script crashes.** `seed.py` defines `emily` but its parent list uses `wendy`, so a run wipes the database and then fails with a `NameError` before creating any relationships. Fix the name, and add `integration/test_seed_integration.py`, which runs the seed against the test database and checks the people and relationship counts and the Eli/Ivy cousin marriage. (The seed wipes the whole database it points at; this test must only ever run against the test database.)
+
+**Unit tests (no database):**
+- `unit/test_security.py`: password hash/verify round trip; access and refresh tokens carry the right `type` and expiry; an expired token and a token signed with another secret are rejected by `decode_token`.
+- `unit/test_auth.py`: expired access token on `/me` and expired refresh token on `/auth/refresh` → 401; register with missing fields → 422.
+- `unit/test_app.py`: `/demo` returns the HTML page.
+- Decide, then test, the rules that don't exist yet: empty names for trees and people (`""` is accepted today), a death year before the birth year, very long text.
+
+**Integration tests (test database):**
+- `test_auth_integration.py`: login with a differently capitalised email; a valid token for a user who was since deleted → 401 on `/me` and on refresh; `/me` and login never return `password_hash`.
+- `test_people_integration.py`: deleting a person removes their relationships (the other person's relatives no longer list them); search with quotes and brackets is treated as plain text, not a 500.
+- `test_trees_integration.py`: deleting a tree removes all its people and relationships, not just the tree.
+- `test_relationships_integration.py`: re-posting an existing marriage updates only the fields sent (new marriage year; `divorced: false` clears the divorce year; divorce year implies divorced); editing with `divorced: null` changes nothing.
+- `test_analysis_integration.py`: graph endpoint returns nodes and `PARENT_OF` edges, an empty tree gives empty lists, and nothing from another tree appears.
+- Lower priority: large responses are gzip-compressed; the startup setup (indexes, constraints, relationship ids) can run twice safely.
+
+**Done when:** Both bugs are fixed with tests that failed before the fix; every item above has a test in the named file; `pytest` and `pytest tests/integration` pass.
+
+---
+
+## Phase 4 — UI Updates (~10.5 hrs, ~weeks 22–24)
 
 ### 4.1 Traditional tree layout (Sigma.js) [ ]
 **Agent brief:** Sigma has no built-in hierarchical layout, so compute the positions yourself: install `dagre` in the frontend, run it on the `PARENT_OF` structure (`rankdir: "TB"`, top-to-bottom, parents above children) and write the resulting `x`/`y` onto the graphology nodes. In `TreeGraph.jsx`, add a `layout` prop that accepts `"force"` (the ForceAtlas2 layout from Task 2.7) or `"tree"` (the dagre positions). In TreeView, add a toggle button that switches between the two. For very large trees dagre can be slow; if it is, evaluate `elkjs` or compute the layout on the backend, and note the result in `design.md`. The Graph/Tree toggle already exists in the left pane (Task 2.5); this task makes the Tree layout real, with the person's name shown under each node (see `design.md`, Graph styling).
@@ -344,10 +390,12 @@ Before building access control (3.5–3.7), stop and reconsider the flat one-fil
 
 ---
 
-## Phase 5 — Testing & Deployment (~11 hrs, ~weeks 23–25)
+## Phase 5 — Testing & Deployment (~13.5 hrs, ~weeks 25–29)
 
 ### 5.1 Expand unit test coverage [ ]
-**Agent brief:** In `backend/tests/test_algorithm.py`, add test cases for: half-siblings (two people sharing exactly one parent), "2nd cousin once removed", a multi-path double-cousin case (two people who are both 1st cousins through two separate grandparent pairs — the function should return two paths, not one). Verify all existing tests still pass.
+**Note:** half-siblings, "2nd cousin once removed" and the double-cousin case were already written test-first in Task 3.2/3.3. Here, check they still cover what's below and add anything the real implementation turned up.
+
+**Agent brief:** In `backend/tests/unit/test_algorithm.py`, add test cases for: half-siblings (two people sharing exactly one parent), "2nd cousin once removed", a multi-path double-cousin case (two people who are both 1st cousins through two separate grandparent pairs — the function should return two paths, not one). Verify all existing tests still pass.
 
 **Done when:** `pytest` passes all tests including the new ones.
 
@@ -360,10 +408,12 @@ Before building access control (3.5–3.7), stop and reconsider the flat one-fil
 
 ---
 
-### 5.3 GitHub Actions CI pipeline [ ]
-**Agent brief:** Create `.github/workflows/ci.yml`. The pipeline should trigger on push to `main` and on pull requests. Steps: (1) checkout code, (2) set up Python 3.11, (3) install backend dependencies from `requirements.txt`, (4) run `pytest` with `--tb=short`. Add a second job: (5) build the Docker image with `docker build ./backend` to confirm the Dockerfile isn't broken. The pytest step should pass `NEO4J_URI=bolt://localhost:7687`, `NEO4J_USERNAME=neo4j`, `NEO4J_PASSWORD=test`, `JWT_SECRET=test-secret` as env vars (unit tests don't connect to Neo4j, so these just prevent import errors).
+### 5.3 GitHub Actions CI pipeline [~]
+**Status:** `.github/workflows/ci.yml` is drafted (during Task 3.0) with two jobs: `unit` (Python 3.11, `pytest`), on every push to `main` and every pull request; and `integration` (`pytest tests/integration` against a throwaway `neo4j:5` service container that GitHub starts and deletes per run, configured with the `NEO4J_TEST_*` settings, so CI never needs AuraDB credentials), on every pull request. It can't pass until Task 3.0's test-database settings exist and the test-first 3.2/3.3 tests pass.
 
-**Done when:** Pipeline runs on push and pytest passes.
+**Agent brief (remaining):** Add a job that builds the Docker image with `docker build ./backend` once Task 5.2 exists, to confirm the Dockerfile isn't broken. Confirm all jobs pass on a pull request.
+
+**Done when:** The unit, integration and Docker build jobs pass on a pull request.
 
 ---
 
@@ -375,14 +425,14 @@ Before building access control (3.5–3.7), stop and reconsider the flat one-fil
 ---
 
 ### 5.x Deploy the frontend [ ]
-**Agent brief:** Tasks 5.2 and 5.4 only containerize and deploy the backend; something also has to host the built React app. Build it with `npm run build` (output in `frontend/dist/`, static files) and host it on a static host (e.g. Vercel, Netlify or Cloudflare Pages) or serve it from the backend. Requirements: (1) the host must serve `index.html` for every unknown path (single-page-app fallback), otherwise reloading on `/trees` returns 404; (2) `/api/*` must reach the deployed backend unchanged — either with a proxy/rewrite rule on the host (the backend already serves everything under `/api`, so no path rewriting) or by calling the backend's own URL, in which case the backend CORS setting from Task 3.8 must allow the frontend's origin; (3) HTTPS on both. Also extend the Task 5.3 CI workflow with a frontend job that runs `npm ci`, `npm run lint` and `npm run build`.
+**Agent brief:** Tasks 5.2 and 5.4 only containerize and deploy the backend; something also has to host the built React app. Build it with `npm run build` (output in `frontend/dist/`, static files) and host it on a static host (e.g. Vercel, Netlify or Cloudflare Pages) or serve it from the backend. Requirements: (1) the host must serve `index.html` for every unknown path (single-page-app fallback), otherwise reloading on `/trees` returns 404; (2) `/api/*` must reach the deployed backend unchanged — either with a proxy/rewrite rule on the host (the backend already serves everything under `/api`, so no path rewriting) or by calling the backend's own URL, in which case the backend CORS setting from Task 3.8 must allow the frontend's origin; (3) HTTPS on both. Also extend the Task 5.3 CI workflow with a frontend job that runs `npm ci`, `npm run lint`, `npm test` (Task 5.7) and `npm run build`.
 
 **Done when:** The deployed frontend URL loads, you can register and log in against the deployed backend, and reloading directly on `/trees` still works.
 
 ---
 
 ### 5.5 E2E test — critical flow (cut if short on time) [ ]
-**Agent brief:** Install Playwright in the frontend (`npm init playwright@latest`). Write one E2E test covering the critical path: register a new user → log in → create a tree → add two people → add a PARENT_OF relationship → navigate to the tree → verify both nodes appear in the graph. Run it with `npx playwright test`.
+**Agent brief:** Install Playwright in the frontend (`npm init playwright@latest`). Write one E2E test covering the critical path: register a new user → log in → create a tree → add two people → add a PARENT_OF relationship → navigate to the tree → verify both nodes appear in the graph. Put it in `frontend/e2e/critical-flow.spec.js` (outside `src/`, so Vitest doesn't run it) and run it with `npx playwright test`, with the backend pointed at the test database.
 
 **Done when:** Playwright test passes against the running dev server.
 
@@ -397,7 +447,21 @@ Before building access control (3.5–3.7), stop and reconsider the flat one-fil
 
 ---
 
-## Phase 6 — Buffer & Backlog (~weeks 26–29)
+### 5.7 Frontend unit tests (Vitest) [ ]
+**Agent brief:** The frontend has no tests and no test runner. Install Vitest (plus `jsdom` for `localStorage`/`window`) and add `"test": "vitest run"` to `package.json`. Put each test next to the file it tests (`structure.md`, "Tests"). Cover the logic, not the look:
+- `src/api/client.test.js`: the token is attached to requests; a 401 clears the tokens and redirects to `/login`, except on the login and register forms (and, after Task 3.8 item 7, tries one refresh first).
+- `src/api/auth.test.js`: `errorMessage` for the API's error shapes; `isLoggedIn`.
+- `src/api/people.test.js`: `saveMemberEdit` sends its requests in the right order, and what the user sees if one fails partway (mock the API client).
+- `src/graph/build.test.js`: `buildGraph` keeps existing node positions across a refresh; `shortName`.
+- `src/graph/layouts.test.js`: the tree layout puts parents above children and spouses on the same row.
+
+Component tests (React Testing Library) for the login and member forms can follow if time allows.
+
+**Done when:** `npm test` passes locally and in the CI frontend job (Task 5.x).
+
+---
+
+## Phase 6 — Buffer & Backlog (~weeks 30–33)
 
 ### 6.1 Address anything that slipped from earlier phases [ ]
 Review completed tasks. Note anything that was marked done but wasn't fully verified, or any known bugs discovered during demo prep.

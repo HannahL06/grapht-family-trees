@@ -32,7 +32,7 @@ Neo4j has no fixed schema: labels, properties and relationship types exist by co
 - No count limit (a child may have >2 parents; a person may parent any number of children) — `PARENT_OF` represents biological parentage only (per scope boundaries). Step/adoptive relationships are deferred: future relationship types (e.g. `STEP_PARENT_OF`, `ADOPTED_PARENT_OF`) once the core app works, not folded into `PARENT_OF` now.
 - Enforced in `relationships/repository.py` at creation, via `MERGE` on the exact directed pattern (not `CREATE`) — Neo4j has no constraint type for "at most one edge between these two nodes," so this must be checked/handled in code, not the database
 - No self-relationship (`person_a_id != person_b_id`), checked before any Cypher runs
-- Cycle prevention (a person cannot become their own ancestor) is deferred to Phase 3, once Task 3.1's ancestor-walk exists — reusing that logic rather than writing a second version early. Until then, this is not checked; avoid creating cyclic data by hand.
+- Cycle prevention (a person cannot become their own ancestor) is deferred to Task 3.9, which reuses Task 3.1's ancestor walk rather than writing a second version. Until then, this is not checked; avoid creating cyclic data by hand.
 
 ### MARRIED_TO (relationship)
 - `(Person)-[:MARRIED_TO {id}]->(Person)`

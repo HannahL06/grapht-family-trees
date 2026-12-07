@@ -1,9 +1,10 @@
+import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response, status
 from fastapi.middleware.gzip import GZipMiddleware
 
-from app.core.db import close_driver
+from app.core.db import close_driver, run_query
 from app.analysis import router as analysis_router
 from app.auth import ensure_user_constraints
 from app.auth import router as auth_router
@@ -48,6 +49,25 @@ app.include_router(auth_router, prefix=API_PREFIX)
 app.include_router(demo_router)
 
 
+logger = logging.getLogger(__name__)
+
+
+# Liveness: answers as long as the server process is up. Touches nothing else.
 @app.get("/")
 def health_check():
     return {"status": "ok"}
+
+
+# Readiness: can the app actually serve requests? Runs a trivial query, so a
+# down, paused or misconfigured database shows up as 503 instead of "ok".
+# This is the path the host's health check should use.
+@app.get(f"{API_PREFIX}/health")
+def readiness_check(response: Response):
+    try:
+        run_query("RETURN 1 AS ok")
+    except Exception:
+        # The details go to the server log only: this endpoint is public.
+        logger.exception("Health check: database query failed")
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "unavailable", "database": "unreachable"}
+    return {"status": "ok", "database": "ok"}

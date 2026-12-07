@@ -14,6 +14,14 @@ import pytest
 from app.core.db import run_query
 
 
+# --- Health -------------------------------------------------------------
+
+def test_readiness_check_reaches_database(client):
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "database": "ok"}
+
+
 # --- Auth (Task 1.9) ----------------------------------------------------
 
 @pytest.fixture

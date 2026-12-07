@@ -14,7 +14,7 @@
 - **neo4j** Python driver (official, `pip install neo4j`) for AuraDB connection
 - **PyJWT** for JWT token handling (matches current FastAPI docs)
 - **pwdlib[argon2]** for password hashing (Argon2id, per OWASP and FastAPI docs)
-- **pytest** for unit tests
+- **pytest** for unit and integration tests; integration tests run against a separate Neo4j test database (local Docker container, or a service container in CI), never AuraDB. See `structure.md`, "Tests".
 - Plain REST API (not GraphQL)
 
 ## Frontend
@@ -26,6 +26,7 @@
 - **Axios** for API calls
 - **Tailwind CSS v4** (via `@tailwindcss/vite`) for styling, with semantic design tokens as CSS variables (light and dark) and a small `components/ui/` component layer; see `design.md`, "Visual Design". Fonts (Fraunces, Cormorant Garamond, DM Sans) are self-hosted with fontsource. shadcn/ui is not used because it ships its own look.
 - JWT stored in localStorage; injected as Authorization header on all API calls
+- **Vitest** for frontend unit tests (logic in `api/` and `graph/`; React Testing Library for components later), **Playwright** for the end-to-end test
 
 ## Auth Approach
 - **JWT tokens** — issued on login, verified via FastAPI dependency injection
@@ -34,7 +35,7 @@
 
 ## Deployment
 - **Docker** — containerized FastAPI app
-- **GitHub Actions** — CI/CD (run tests on push, build Docker image)
+- **GitHub Actions** — CI/CD: unit and integration tests on every pull request (unit tests also on every push to `main`); build the Docker image
 - **Managed host** — Railway, Render, or Fly.io (TBD at Phase 5)
 
 ## Development Environment

@@ -1,9 +1,12 @@
 # Backend CI (Task 5.3). Runs on GitHub's servers, not locally.
 #
-#   unit         plain `pytest`: fast tests, no database.
+#   unit         plain `pytest`: fast tests, no database. Every push to main
+#                and every pull request.
 #   integration  `pytest tests/integration` against a throwaway Neo4j that
 #                GitHub starts next to the tests and deletes after the run.
 #                It never touches AuraDB, so no real credentials are needed.
+#                Every pull request (not on plain pushes to main, which
+#                arrive through pull requests anyway).
 #
 # Relies on the planned test layout: pytest.ini's testpaths = tests/unit, and
 # integration tests reading NEO4J_TEST_URI / _USERNAME / _PASSWORD.
@@ -44,6 +47,7 @@ jobs:
       - run: pytest --tb=short
 
   integration:
+    if: github.event_name == 'pull_request'
     needs: unit # skip the slower job when unit tests already fail
     runs-on: ubuntu-latest
     defaults:
