@@ -11,6 +11,10 @@ services:
   - type: web
     name: grapht-api
     runtime: python
+    # Deploy pushes to the production branch, and only after the GitHub CI
+    # checks on that commit pass. main is for integration; nothing there goes live.
+    branch: production
+    autoDeployTrigger: checksPass
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
@@ -33,6 +37,8 @@ services:
   - type: web
     name: grapht
     runtime: static
+    branch: production
+    autoDeployTrigger: checksPass
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist

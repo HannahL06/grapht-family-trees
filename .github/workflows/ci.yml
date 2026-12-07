@@ -16,7 +16,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # production too: Render deploys a production commit only after these
+    # checks pass on it (autoDeployTrigger: checksPass in render.yaml).
+    branches: [main, production]
   pull_request:
 
 # A newer push to the same branch or PR cancels the run still in progress.
