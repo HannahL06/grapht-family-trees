@@ -305,10 +305,12 @@ Before building access control (3.5–3.7), stop and reconsider the flat one-fil
 
 ---
 
-### 3.8 Security hardening [ ]
-**Agent brief:** Audit the backend for these security issues and fix any found: (0) Email validation — in `auth.py`, change `UserCreate.email` from plain `str` to Pydantic's `EmailStr` (requires the `email-validator` package; add it to `requirements.txt`), so a malformed email is rejected at the API boundary instead of being stored as-is. (This was deliberately left as a plain `str` in Task 1.5 — fix it here, alongside the other security items, rather than earlier.) (1) Cypher injection — search all `.py` files for any Cypher queries built with string formatting or f-strings; replace with parameterized queries using the `neo4j` driver's parameter syntax `{param_name}`. (2) CORS — in `main.py`, configure `CORSMiddleware` to allow only `http://localhost:5173` (dev) and the production frontend URL (placeholder for now). (3) Auth endpoint rate limiting — add `slowapi` rate limiting to `POST /auth/login` and `POST /auth/register`. (4) `.gitignore` — verify `.env` is listed (plus `.venv/`, `__pycache__/`, `node_modules/`). (5) Create `.env.example` with all required env var names and placeholder values. (6) Token storage — the React app keeps login tokens in `localStorage` (Task 2.2), which any injected script on the page can read. Review the options (e.g. keep the short-lived access token in memory only and store the refresh token in an `httpOnly` cookie set by the backend) and either adopt one or record why `localStorage` is acceptable for now. If adopted, it also changes Tasks 2.2/2.3 and the backend login/refresh routes. (7) Refresh token unused — the frontend stores the refresh token but never calls `/auth/refresh`: on any 401, `api/client.js` clears the tokens and redirects to `/login`, so users are logged out every 60 minutes when the access token expires. Make the 401 handler try one refresh and retry the request before logging out (whatever item 6 decides about storage), with a Vitest test in `src/api/client.test.js`.
+### 3.8 Security hardening [~]
+**Status (2026-12-07):** done: (2) CORS, decided as none by design — the app is same-origin in production (Render rewrites `/api/*` to the backend) and locally (Vite proxy), so the browser's default already blocks other sites (`plan/deployment-research.md`); (4) `.gitignore` covers `.env`, `.venv/`, `__pycache__/`, `node_modules/`, and `.env` is not tracked; (5) `backend/.env.example` exists. Still to do: (0) `EmailStr`, (1) the injection audit (note: `people.py` and `relationships.py` each build one `SET` clause with an f-string from fixed schema field names, never request text, with a comment saying so; the "done when" grep needs to allow that), (3) rate limiting (check the client IP seen behind the proxy first; see the brief), (6) token-storage decision, (7) refresh token.
 
-**Done when:** Grep for f-string Cypher queries returns nothing. CORS rejects requests from an unlisted origin. `.env` is not tracked by git. The token-storage decision is written in `design.md`. After the access token expires, the app refreshes it instead of logging the user out.
+**Agent brief:** Audit the backend for these security issues and fix any found: (0) Email validation — in `auth.py`, change `UserCreate.email` from plain `str` to Pydantic's `EmailStr` (requires the `email-validator` package; add it to `requirements.txt`), so a malformed email is rejected at the API boundary instead of being stored as-is. (This was deliberately left as a plain `str` in Task 1.5 — fix it here, alongside the other security items, rather than earlier.) (1) Cypher injection — search all `.py` files for any Cypher queries built with string formatting or f-strings; replace with parameterized queries using the `neo4j` driver's parameter syntax `{param_name}`. (2) CORS — decided: none, by design. The browser only applies CORS when a page calls a different origin, and Grapht never does: locally the page and `/api` are both on `localhost:5173` (Vite forwards to port 8000 server-side), and in production both are on the frontend's host (its `/api/*` rewrite forwards to the backend). With no CORS headers, the browser already blocks other sites from reading API responses, the strictest setting; allowing `localhost:5173` would never be used in dev and would be a needless opening in production. CORS does not protect the API from scripts or curl; auth and rate limiting do. Record the decision in `design.md`. Add `CORSMiddleware` only if the frontend ever calls the API on a different origin (e.g. a separate `api.` subdomain, or a backend URL called directly instead of through a rewrite), allowing that one exact origin, never `*`. (3) Auth endpoint rate limiting — add `slowapi` rate limiting to `POST /auth/login` and `POST /auth/register`. **First, check which client IP the backend sees.** Requests reach it through a proxy (the frontend host's `/api/*` rewrite, then the platform's load balancer), so `request.client.host`, which slowapi's default `get_remote_address` uses, may be the proxy's address for every user; the limit would then be one shared bucket, and a few bad logins from anyone would lock everyone out. Deploy a temporary endpoint that returns `request.client.host` and the `X-Forwarded-For` header, call it through the frontend URL, and see which value holds your own IP. Then run uvicorn with `--proxy-headers` and `--forwarded-allow-ips` set to the proxy, or use a key function that reads the right forwarded value. Use the address the platform added, not the left-most `X-Forwarded-For` entry blindly: clients can send their own fake header to dodge the limit, and the backend is also reachable directly at its own URL. Re-check after any hosting change. (4) `.gitignore` — verify `.env` is listed (plus `.venv/`, `__pycache__/`, `node_modules/`). (5) Create `.env.example` with all required env var names and placeholder values. (6) Token storage — the React app keeps login tokens in `localStorage` (Task 2.2), which any injected script on the page can read. Review the options (e.g. keep the short-lived access token in memory only and store the refresh token in an `httpOnly` cookie set by the backend) and either adopt one or record why `localStorage` is acceptable for now. If adopted, it also changes Tasks 2.2/2.3 and the backend login/refresh routes. (7) Refresh token unused — the frontend stores the refresh token but never calls `/auth/refresh`: on any 401, `api/client.js` clears the tokens and redirects to `/login`, so users are logged out every 60 minutes when the access token expires. Make the 401 handler try one refresh and retry the request before logging out (whatever item 6 decides about storage), with a Vitest test in `src/api/client.test.js`.
+
+**Done when:** Grep for f-string Cypher queries returns nothing. The no-CORS decision is written in `design.md`. Login and register are rate-limited per real client IP: two different clients get separate limits, and a forged `X-Forwarded-For` header doesn't get around the limit. `.env` is not tracked by git. The token-storage decision is written in `design.md`. After the access token expires, the app refreshes it instead of logging the user out.
 
 ---
 
@@ -346,9 +348,11 @@ Tests: `tests/integration/test_relationships_integration.py` (A→B then B→A i
 
 ---
 
-## Phase 4 — UI Updates (~10.5 hrs, ~weeks 22–24)
+## Phase 4 — UI Updates (~8.5 hrs left, ~weeks 22–24)
 
-### 4.1 Traditional tree layout (Sigma.js) [ ]
+### 4.1 Traditional tree layout (Sigma.js) [x]
+**Done (built during Task 2.7, 2026-11-11; marked done 2026-12-07).** `graph/layouts.js` `applyTreeLayout`: couples are one unit so spouses share a row; dagre places units top-down (parents above children) up to 1,500 couples, and a linear-time layered layout takes over above that (measurements in `design.md`). `TreeGraph.jsx` takes `view: 'graph' | 'tree'`, switched by the Graph/Tree toggle in `TreeToolbar.jsx`; parent links are elbow lines in the Tree view. Differences from the brief below: the prop is `view` (not `layout: "force" | "tree"`), and names are drawn inside the circles rather than under them (`design.md`, Graph styling, updated to match).
+
 **Agent brief:** Sigma has no built-in hierarchical layout, so compute the positions yourself: install `dagre` in the frontend, run it on the `PARENT_OF` structure (`rankdir: "TB"`, top-to-bottom, parents above children) and write the resulting `x`/`y` onto the graphology nodes. In `TreeGraph.jsx`, add a `layout` prop that accepts `"force"` (the ForceAtlas2 layout from Task 2.7) or `"tree"` (the dagre positions). In TreeView, add a toggle button that switches between the two. For very large trees dagre can be slow; if it is, evaluate `elkjs` or compute the layout on the backend, and note the result in `design.md`. The Graph/Tree toggle already exists in the left pane (Task 2.5); this task makes the Tree layout real, with the person's name shown under each node (see `design.md`, Graph styling).
 
 **Done when:** Toggle button switches between force-directed and top-down hierarchical layouts for seed data.
@@ -390,7 +394,7 @@ Tests: `tests/integration/test_relationships_integration.py` (A→B then B→A i
 
 ---
 
-## Phase 5 — Testing & Deployment (~13.5 hrs, ~weeks 25–29)
+## Phase 5 — Testing & Deployment (~13.5 hrs, ~weeks 25–28)
 
 ### 5.1 Expand unit test coverage [ ]
 **Note:** half-siblings, "2nd cousin once removed" and the double-cousin case were already written test-first in Task 3.2/3.3. Here, check they still cover what's below and add anything the real implementation turned up.
@@ -409,7 +413,7 @@ Tests: `tests/integration/test_relationships_integration.py` (A→B then B→A i
 ---
 
 ### 5.3 GitHub Actions CI pipeline [~]
-**Status:** `.github/workflows/ci.yml` is drafted (during Task 3.0) with two jobs: `unit` (Python 3.11, `pytest`), on every push to `main` and every pull request; and `integration` (`pytest tests/integration` against a throwaway `neo4j:5` service container that GitHub starts and deletes per run, configured with the `NEO4J_TEST_*` settings, so CI never needs AuraDB credentials), on every pull request. It can't pass until Task 3.0's test-database settings exist and the test-first 3.2/3.3 tests pass.
+**Status:** `.github/workflows/ci.yml` is drafted (during Task 3.0) with two jobs: `unit` (Python 3.11, `pytest`), on every push to `main` or `production` and every pull request (Render deploys a `production` commit only after these checks pass on it); and `integration` (`pytest tests/integration` against a throwaway `neo4j:5` service container that GitHub starts and deletes per run, configured with the `NEO4J_TEST_*` settings, so CI never needs AuraDB credentials), on every pull request. It can't pass until Task 3.0's test-database settings exist and the test-first 3.2/3.3 tests pass.
 
 **Agent brief (remaining):** Add a job that builds the Docker image with `docker build ./backend` once Task 5.2 exists, to confirm the Dockerfile isn't broken. Confirm all jobs pass on a pull request.
 
@@ -417,14 +421,18 @@ Tests: `tests/integration/test_relationships_integration.py` (A→B then B→A i
 
 ---
 
-### 5.4 Deploy to managed host [ ]
+### 5.4 Deploy to managed host [~]
+**Status (checked 2026-12-07):** deployed, with leftovers. Backend `grapht-api` runs on Render as a Python web service (Render's Python runtime, not a Dockerfile), configured in the Render dashboard; `render.yaml` documents those settings but is not a live Blueprint. Render deploys from the `production` branch once CI passes on the commit. Live check: `https://grapht.onrender.com/api/me` answers 401 through the frontend's `/api` rewrite and `/api/docs` loads. Leftovers: the README still says "Planned for deployment" with no URL; the new `/api/health` readiness check isn't deployed yet (404 live), so Render's health check stays on `/` until it is. Running the backend from the Dockerfile instead is part of Task 5.2.
+
 **Agent brief:** Deploy the backend to Railway (or Render/Fly.io — confirm choice before this task). Steps: (1) create a new project on the platform, (2) connect the GitHub repo, (3) set all required environment variables (NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD, JWT_SECRET) in the platform's dashboard, (4) confirm the platform detects the Dockerfile and builds correctly, (5) verify the deployed app's `/` endpoint returns `{"status": "ok"}` and the Neo4j connection works. Document the deployed URL in README.md.
 
 **Done when:** App is live at a public URL. Health check passes. Neo4j queries work from the deployed environment.
 
 ---
 
-### 5.x Deploy the frontend [ ]
+### 5.x Deploy the frontend [~]
+**Status (checked 2026-12-07):** deployed. The `grapht` Render static site serves `https://grapht.onrender.com`, rewrites `/api/*` to the backend unchanged (same origin, so no CORS) and serves `index.html` for every other path (`/trees` loads directly with 200); HTTPS on both. Still to do: the CI frontend job (`npm ci`, `npm run lint`, `npm test`, `npm run build`).
+
 **Agent brief:** Tasks 5.2 and 5.4 only containerize and deploy the backend; something also has to host the built React app. Build it with `npm run build` (output in `frontend/dist/`, static files) and host it on a static host (e.g. Vercel, Netlify or Cloudflare Pages) or serve it from the backend. Requirements: (1) the host must serve `index.html` for every unknown path (single-page-app fallback), otherwise reloading on `/trees` returns 404; (2) `/api/*` must reach the deployed backend unchanged — either with a proxy/rewrite rule on the host (the backend already serves everything under `/api`, so no path rewriting) or by calling the backend's own URL, in which case the backend CORS setting from Task 3.8 must allow the frontend's origin; (3) HTTPS on both. Also extend the Task 5.3 CI workflow with a frontend job that runs `npm ci`, `npm run lint`, `npm test` (Task 5.7) and `npm run build`.
 
 **Done when:** The deployed frontend URL loads, you can register and log in against the deployed backend, and reloading directly on `/trees` still works.
@@ -438,7 +446,9 @@ Tests: `tests/integration/test_relationships_integration.py` (A→B then B→A i
 
 ---
 
-### 5.6 Large seed script + demo data [ ]
+### 5.6 Large seed script + demo data [~]
+**Status (2026-12-07):** a "Large Test Tree (3700 people)" exists in AuraDB and the graph endpoint and layouts were measured and tuned up to 10,000 people (`design.md`), but there is no generator script in the repo, so the data can't be recreated, and the relationship-path checks below need Task 3.4.
+
 **Agent brief:** Expand `backend/seed/seed.py` to generate ~2,500 Person nodes across ~20 generations with realistic pedigree collapse patterns. Strategy: generate a base population of ~100 "founder" couples at the top, then each generation has children who sometimes marry cousins from the same generation (introduce cousin marriages at a rate that produces 10–20 meaningful multi-path relationship cases). Name people with generated names (can use a simple list). Run the script against the production AuraDB. Test the relationship-path endpoint against at least 3 known cousin-marriage pairs in the generated data and verify multi-path results.
 
 **Also check layout behavior at scale:** render this data in both the ForceAtlas2 and dagre layouts (Tasks 2.7, 4.1) and confirm that distant/weakly-connected branches visually separate and that denser branches get proportionally more space, without custom layout code. Test at ~2,500 nodes (the minimum target) and also at 10,000+, since larger trees are an explicit goal. If either layout is too slow or cluttered at that size, that's the signal to lean on branch collapse/expand (Task 4.4), loading only part of the tree at a time (the `/graph` endpoint's root-person/depth options), and the zoom-clustering backlog item rather than writing a custom layout.
@@ -461,7 +471,7 @@ Component tests (React Testing Library) for the login and member forms can follo
 
 ---
 
-## Phase 6 — Buffer & Backlog (~weeks 30–33)
+## Phase 6 — Buffer & Backlog (~weeks 29–32)
 
 ### 6.1 Address anything that slipped from earlier phases [ ]
 Review completed tasks. Note anything that was marked done but wasn't fully verified, or any known bugs discovered during demo prep.

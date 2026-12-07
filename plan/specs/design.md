@@ -169,7 +169,7 @@ If it gets unwieldy in Phase 4, add Zustand (lightweight).
 
 - Wrapped in a `TreeGraph` React component; Sigma is created/destroyed in `useEffect` because it owns its own canvas.
 - Graph data passed as props: `{ nodes: [...], edges: [...] }`, loaded into a graphology graph; later changes add only new nodes/edges.
-- Sigma is a **renderer only** — layouts come from separate packages: ForceAtlas2 (`graphology-layout-forceatlas2`, run in a web worker) for the force view, and `dagre` positions written onto the nodes for the hierarchical "traditional tree" view. Layout toggled via a prop: `"force"` or `"tree"`.
+- Sigma is a **renderer only** — layouts come from separate packages: ForceAtlas2 (`graphology-layout-forceatlas2`, run in a web worker) for the force view, and `dagre` positions written onto the nodes for the hierarchical "traditional tree" view. `TreeGraph`'s `view` prop picks the layout: `'graph'` (force) or `'tree'` (generations), switched by the Graph/Tree toggle in the tree page's top bar.
 - `MARRIED_TO` edges are dashed via Sigma 4's `layerDashed`/`createEdgeProgram`; `PARENT_OF` edges stay solid.
 - Collapse/expand is done by toggling the `hidden` attribute on graphology nodes/edges.
 - Node click fires a callback (Sigma's `clickNode` event) → updates selected person in parent state → opens `PersonPanel`.
@@ -227,7 +227,7 @@ Radii: 12 (rows), 16 (logo pill, graph panel), 20 (cards), 24 (tree cards), 48 (
 
 ### Graph styling
 - Nodes alternate `node-a` and `node-b` purely for visual variety; the colors carry no meaning. Assign by a hash of the person's id so a person keeps the same color between loads.
-- Selected node: ink ring (2.5px) and slightly larger. Edges use `edge`, 1.4px; `MARRIED_TO` is dashed, `PARENT_OF` solid. **Labels (decided 2026-11-11):** the Graph view shows a person's name only when zoomed in close enough to read it; the Tree view shows the name under each node.
+- Selected node: ink ring (2.5px) and slightly larger. Edges use `edge`, 1.4px; `MARRIED_TO` is dashed, `PARENT_OF` solid. **Labels:** in both views the name is drawn inside the person's circle, in the `on-node` color, and shrinks a little (12px down to 8px) to stay inside it. A name appears once its circle is at least 18px across on screen, so on a large tree you zoom in to read names, in the Tree view as well as the Graph view. (The 2026-11-11 plan to put names under the nodes in the Tree view was replaced by this when the views were built.)
 - **Click behavior (changed 2026-11-12, replaces the mock-up's "/" and "+" buttons):** clicking a person selects them (ink ring) and a card pops up right beside them, above any nearby nodes, showing Born, Birthplace and Married with a small pencil in its top-right corner; the pencil opens the edit form. Clicking empty canvas dismisses it. **Add parent / spouse / child and Delete live inside the edit form.** There is no left panel any more: search, the Graph/Tree switch, the relationship calculator and "Add member" are in the top bar on the tree page. The theme toggle in the top bar became a settings (gear) icon that opens a Settings page; the theme (Light / Dark) is a field there. The landing page keeps its own light/dark toggle because logged-out visitors have no settings page.
 - **Start view (decided 2026-11-11):** a tree opens as the whole tree in Graph view. Loading by neighborhood (a few generations around a person) is Phase 4 work for very large trees.
 - **Multiple marriages in the Tree view (decided 2026-11-11):** a person with several marriages sits in the middle of a row with their spouses beside them. The **current** spouse is the one right next to the person; **past** (divorced) marriages sit further out and their marriage lines are faded grey. A marriage is past when its `divorced` flag is true (a boolean on `MARRIED_TO` with an optional `divorce_year`, Task 2.z, both editable in the Edit dialog).
@@ -254,8 +254,8 @@ Chosen over plain CSS because many more screens are coming and the goal is the l
 - [ ] Tree isolation invariant enforced (see "Tree isolation" above), with cross-tree test
 - [ ] Passwords hashed with Argon2id (per OWASP; never stored plain, never returned in responses)
 - [ ] JWT secret in `.env` — never committed
-- [ ] CORS configured to allow only the frontend origin
-- [ ] Auth endpoints rate-limited
+- [x] CORS: none, by design (decided 2026-12-07). The frontend and API share one origin: the Vite proxy forwards `/api` in dev, and the frontend host's `/api/*` rewrite does in production. With no CORS headers, browsers block every other site from reading API responses, which is the strictest setting. Revisit only if the frontend calls the API on a different origin; then allow that exact origin, never `*`. CORS doesn't protect the API from non-browser clients; auth and rate limiting do.
+- [ ] Auth endpoints rate-limited, per real client IP: requests arrive through a proxy, so check what the backend sees and trust only the forwarded address the platform adds (Task 3.8)
 - [ ] `.env` in `.gitignore`
 - [ ] `.env.example` committed with placeholder values
 

@@ -11,13 +11,13 @@ Hours are the real unit; week numbers are projections that slide with actual pac
 | 1 Backend foundations | 1.1 (2) 1.2 (1) 1.3 (1) 1.4 (1.5) 1.5 (1) 1.6 (1.5) 1.7 (1.5) 1.8 (1.5) 1.9 (1.5) 1.10 (2) 1.11 (1.5) | 16 | 16 | 1–6 |
 | 2 Preliminary UI | 2.1 (1) 2.2 (1) 2.x (4) 2.y (2.5) 2.z (1) 2.3 (1.5) 2.4 (2) 2.5 (2) 2.6 (2.5) 2.7 (3.5) 2.8 (1.5) 2.9 (1.5) 2.10 (1.5) | 25.5 | 41.5 | 7–14 |
 | 3 Algorithm, access, security | 3.0 (2) 3.1 (1.5) 3.2 (2.5) 3.3 (1.5) 3.4 (1.5) 3.5 (1.5) 3.6 (2) 3.7 (2) 3.8 (2) 3.9 (1.5) 3.10 (3) | 21 | 62.5 | 15–21 |
-| 4 UI updates | 4.1 (2) 4.3 (2) 4.4 (3) 4.5 (2) 4.6 (1.5) | 10.5 | 73 | 22–24 |
-| 5 Testing & deploy | 5.1 (1) 5.2 (1) 5.3 (0.5) 5.4 (2) 5.x (1.5) 5.5 (2) 5.6 (2.5) 5.7 (3) | 13.5 | ~86.5 | 25–29 |
-| 6 Buffer / write-up | 6.1 slipped work, 6.2 write-up support | 6–12 | ~92.5–98.5 | 30–33 |
+| 4 UI updates | 4.1 (done in 2.7) 4.3 (2) 4.4 (3) 4.5 (2) 4.6 (1.5) | 8.5 | 71 | 22–24 |
+| 5 Testing & deploy | 5.1 (1) 5.2 (1) 5.3 (0.5) 5.4 (2) 5.x (1.5) 5.5 (2) 5.6 (2.5) 5.7 (3) | 13.5 | ~84.5 | 25–28 |
+| 6 Buffer / write-up | 6.1 slipped work, 6.2 write-up support | 6–12 | ~90.5–96.5 | 29–32 |
 
 **Not in the totals:** 6.3–6.9 are optional features (custom fields ~3, field templates 2–3, starter templates 1–2, bulk add 3–4, voice/AI tree 12–20, home person and invite by email not estimated; ~21–32+ hrs in all) and 6.10 is the backlog. They only happen with time left after Phase 6's buffer.
 
-**Projected finish: ~week 31–33 at 3 hrs/week** (recent pace has been closer to 6 hrs/week, which would finish much sooner). Estimates include reviewing and testing agent output; they are guesses until real pace data accumulates.
+**Projected finish: ~week 30–32 at 3 hrs/week** (recent pace has been closer to 6 hrs/week, which would finish much sooner). Estimates include reviewing and testing agent output; they are guesses until real pace data accumulates.
 
 **Re-estimated 2026-11-02, after Phase 1 and Tasks 2.1–2.2:** added 2.x visual design foundation (3 hrs) and 5.x frontend deployment (1.5 hrs); raised 2.7, 4.1 and 4.4 because Sigma.js is renderer-only, so the force layout, hierarchical layout and collapse/expand are assembled by hand instead of coming built in.
 
