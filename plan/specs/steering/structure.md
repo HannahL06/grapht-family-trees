@@ -45,7 +45,8 @@ grapht/
 │   │   └── seed.py                   # Seed script: creates test data in AuraDB
 │   ├── .env                          # Secrets — NOT committed
 │   ├── .env.example                  # Template showing required env vars — committed
-│   └── requirements.txt
+│   ├── requirements.txt              # Runtime packages, pinned (what production installs)
+│   └── requirements-dev.txt          # requirements.txt + test tools (local dev, CI)
 ├── frontend/
 │   ├── src/
 │   │   ├── api/

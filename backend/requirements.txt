@@ -1,8 +1,10 @@
-fastapi
-uvicorn[standard]
-neo4j
-PyJWT
-pwdlib[argon2]
-python-dotenv
-pytest
-httpx
+# What the app needs to run. Exact versions (==) so every install (your
+# machine, CI, Render, Docker) gets the same packages; upgrade on purpose
+# by changing a number here and re-running the tests.
+# Test-only tools are in requirements-dev.txt.
+fastapi==0.165.2
+uvicorn[standard]==0.56.0
+neo4j==6.4.1
+PyJWT==2.15.1
+pwdlib[argon2]==0.4.2
+python-dotenv==1.2.4

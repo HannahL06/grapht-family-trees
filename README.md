@@ -84,7 +84,7 @@ JWT_SECRET=replace-with-a-long-random-string
 **2. Run the backend** (from `backend/`):
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # the app plus test tools
 uvicorn app.main:app --reload
 ```
 
