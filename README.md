@@ -102,7 +102,8 @@ The app opens at `http://localhost:5173`, and requests to `/api` are proxied to 
 **Run the tests** (from `backend/`):
 
 ```bash
-pytest
+pytest                      # unit tests: fast, no database
+pytest tests/integration    # integration tests: real API calls against Neo4j
 ```
 
 ## Project docs
