@@ -13,7 +13,9 @@ Hours are the real unit; week numbers are projections that slide with actual pac
 | 3 Algorithm, access, security | 3.0 (2) 3.1 (1.5) 3.2 (2.5) 3.3 (1.5) 3.4 (1.5) 3.5 (1.5) 3.6 (2) 3.7 (2) 3.8 (2) 3.9 (1.5) 3.10 (3) | 21 | 62.5 | 15–21 |
 | 4 UI updates | 4.1 (2) 4.3 (2) 4.4 (3) 4.5 (2) 4.6 (1.5) | 10.5 | 73 | 22–24 |
 | 5 Testing & deploy | 5.1 (1) 5.2 (1) 5.3 (0.5) 5.4 (2) 5.x (1.5) 5.5 (2) 5.6 (2.5) 5.7 (3) | 13.5 | ~86.5 | 25–29 |
-| 6 Buffer / write-up | 6.1–6.3 | 6–12 | ~92.5–98.5 | 30–33 |
+| 6 Buffer / write-up | 6.1 slipped work, 6.2 write-up support | 6–12 | ~92.5–98.5 | 30–33 |
+
+**Not in the totals:** 6.3–6.9 are optional features (custom fields ~3, field templates 2–3, starter templates 1–2, bulk add 3–4, voice/AI tree 12–20, home person and invite by email not estimated; ~21–32+ hrs in all) and 6.10 is the backlog. They only happen with time left after Phase 6's buffer.
 
 **Projected finish: ~week 31–33 at 3 hrs/week** (recent pace has been closer to 6 hrs/week, which would finish much sooner). Estimates include reviewing and testing agent output; they are guesses until real pace data accumulates.
 
@@ -47,6 +49,7 @@ Add a row each session. Use it to recompute the projected finish at each checkpo
 | 2026-10-20 | 1.2 Python scaffold | 1 | 0.75 | Done by agent; time = reviewing + running it |
 | 2026-10-21 | 1.3 Neo4j connection | 1.5 | 0.75 | Built, tested against real AuraDB |
 | 2026-10-21 | 1.4 Seed script (20 people) | 1.5 | 0.5 | First version had a cousin-structure bug, caught and fixed; verified Eli/Ivy share grandparents |
+| 2026-12-07 | 3.1 Cypher BFS ancestor query | 1.5 | 1 | Ran the one-generation query by hand in Aura, then the generation-by-generation loop; output for Uma matches the seed (Ada `{3: {Cora, Dan}}`). Also records child ids for route highlighting. 7 unit tests pass; the real query gets an integration test in 3.4 |
 
 ## Open
 - Hard deadline date: **TBD**. Not needed while scope is fixed, but it decides when cuts would become necessary.
