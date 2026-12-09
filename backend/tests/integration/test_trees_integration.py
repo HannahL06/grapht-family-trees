@@ -75,9 +75,8 @@ def test_create_tree_saves_logged_in_user_as_owner(authed_client):
         authed_client.delete(f"/api/trees/{tree['id']}")
 
 
-def test_list_trees_returns_only_own_trees(make_authed_client):
-    user_a = make_authed_client()
-    user_b = make_authed_client()
+def test_list_trees_returns_only_own_trees(owner_client, other_client):
+    user_a, user_b = owner_client, other_client
     tree_a = user_a.post("/api/trees", json={"name": "A's tree"}).json()["id"]
     try:
         assert any(t["id"] == tree_a for t in user_a.get("/api/trees").json())
@@ -86,9 +85,8 @@ def test_list_trees_returns_only_own_trees(make_authed_client):
         user_a.delete(f"/api/trees/{tree_a}")
 
 
-def test_other_users_tree_returns_403(make_authed_client):
-    user_a = make_authed_client()
-    user_b = make_authed_client()
+def test_other_users_tree_returns_403(owner_client, other_client):
+    user_a, user_b = owner_client, other_client
     tree_a = user_a.post("/api/trees", json={"name": "A's tree"}).json()["id"]
     try:
         assert user_b.get(f"/api/trees/{tree_a}").status_code == 403
@@ -103,11 +101,10 @@ def test_other_users_tree_returns_403(make_authed_client):
         user_a.delete(f"/api/trees/{tree_a}")
 
 
-def test_other_users_tree_contents_return_403(make_authed_client):
+def test_other_users_tree_contents_return_403(owner_client, other_client):
     """People, relationships and graph under someone else's tree are blocked
     too — not just the tree record itself."""
-    user_a = make_authed_client()
-    user_b = make_authed_client()
+    user_a, user_b = owner_client, other_client
     tree_a = user_a.post("/api/trees", json={"name": "A's tree"}).json()["id"]
     person_id = user_a.post(f"/api/trees/{tree_a}/people", json={"name": "Private"}).json()["id"]
     try:
@@ -123,12 +120,11 @@ def test_other_users_tree_contents_return_403(make_authed_client):
         user_a.delete(f"/api/trees/{tree_a}")
 
 
-def test_other_users_people_and_relationships_cannot_be_changed(make_authed_client):
+def test_other_users_people_and_relationships_cannot_be_changed(owner_client, other_client):
     """Editing, deleting and reading relatives of someone else's people, and
     editing or deleting their relationships, are blocked, and A's data is
     left exactly as it was."""
-    user_a = make_authed_client()
-    user_b = make_authed_client()
+    user_a, user_b = owner_client, other_client
     tree_a = user_a.post("/api/trees", json={"name": "A's tree"}).json()["id"]
     people = f"/api/trees/{tree_a}/people"
     anna = user_a.post(people, json={"name": "Anna"}).json()["id"]
