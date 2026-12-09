@@ -1,0 +1,172 @@
+"""Relationship-path endpoint tests (Task 3.4), written test-first.
+
+Integration tests: they call the real API and database. The family is built
+through the API in its own tree once for the whole file (sample-fam is not
+touched), then deleted. Unit tests for the functions behind the endpoint
+(Tasks 3.1-3.3) are in tests/unit/test_relationship_analysis.py.
+
+Labels describe what person B is to person A: Uma vs. Eli gives "parent".
+The response is an object, {person_a, person_b, paths},
+so fields can be added later without breaking callers.
+"""
+
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.db import run_query
+from app.main import app
+
+FAMILY_FOR_API = {
+    "Eli": ["Cora", "Hank"], "Mia": ["Cora", "Hank"],
+    "Ivy": ["Dan", "Gail"],
+    "Cora": ["Ada", "Bram"], "Dan": ["Ada", "Bram"],
+    "Uma": ["Eli", "Ivy"],
+}
+
+
+@pytest.fixture(scope="module")
+def family():
+    """Register a user, build FAMILY_FOR_API in a new tree through the API
+    once for all endpoint tests, and clean up afterwards. Yields
+    (client, tree_id, ids_by_name)."""
+    password = "correct-horse-battery-staple"
+    email = f"relpath-{uuid.uuid4()}@example.com"
+    with TestClient(app) as client:
+        client.post("/api/auth/register", json={"name": "Rel Path", "email": email, "password": password})
+        token = client.post("/api/auth/login", json={"email": email, "password": password}).json()["access_token"]
+        client.headers.update({"Authorization": f"Bearer {token}"})
+
+        tree_id = client.post("/api/trees", json={"name": "Relationship paths"}).json()["id"]
+        names = set(FAMILY_FOR_API) | {p for parents in FAMILY_FOR_API.values() for p in parents} | {"Jon"}
+        ids = {
+            name: client.post(f"/api/trees/{tree_id}/people", json={"name": name}).json()["id"]
+            for name in sorted(names)
+        }
+        for child, parents in FAMILY_FOR_API.items():
+            for parent in parents:
+                client.post(
+                    f"/api/trees/{tree_id}/relationships",
+                    json={"person_a_id": ids[parent], "person_b_id": ids[child], "type": "PARENT_OF"},
+                )
+
+        yield client, tree_id, ids
+
+        client.delete(f"/api/trees/{tree_id}")
+    run_query("MATCH (p:Person {tree_id: $t}) DETACH DELETE p", {"t": tree_id})
+    run_query("MATCH (u:User {email: $email}) DETACH DELETE u", {"email": email})
+
+
+def relationship_path(family, a, b):
+    client, tree_id, ids = family
+    return client.get(
+        f"/api/trees/{tree_id}/relationship-path",
+        params={"person_a": ids[a], "person_b": ids[b]},
+    )
+
+
+def named(family, body):
+    """Swap ids for names in the response's paths so expectations read like
+    the family above."""
+    _, _, ids = family
+    name = {v: k for k, v in ids.items()}
+    return {
+        (r["ancestor_name"], r["label"], r["route_count"],
+         frozenset((name[p], name[c]) for p, c in r["edges"]))
+        for r in body["paths"]
+    }
+
+
+def test_endpoint_cousin_marriage_pair(family):
+    resp = relationship_path(family, "Eli", "Ivy")
+    assert resp.status_code == 200
+    assert named(family, resp.json()) == {
+        ("Ada", "1st cousin", 1, frozenset({("Ada", "Cora"), ("Cora", "Eli"), ("Ada", "Dan"), ("Dan", "Ivy")})),
+        ("Bram", "1st cousin", 1, frozenset({("Bram", "Cora"), ("Cora", "Eli"), ("Bram", "Dan"), ("Dan", "Ivy")})),
+    }
+
+
+def test_endpoint_direct_line(family):
+    resp = relationship_path(family, "Uma", "Eli")
+    assert resp.status_code == 200
+    assert named(family, resp.json()) == {
+        ("Eli", "parent", 1, frozenset({("Eli", "Uma")})),
+    }
+
+
+def test_endpoint_related_two_ways_highlights_only_independent_routes(family):
+    resp = relationship_path(family, "Uma", "Mia")
+    assert resp.status_code == 200
+    results = named(family, resp.json())
+    assert {(n, label) for n, label, _, _ in results} == {
+        ("Cora", "aunt/uncle"), ("Hank", "aunt/uncle"),
+        ("Ada", "1st cousin once removed"), ("Bram", "1st cousin once removed"),
+    }
+    ada = next(r for r in results if r[0] == "Ada")
+    # Via Ivy's side only: the route through Eli and Cora is the aunt path.
+    assert ada[2] == 1
+    assert ada[3] == frozenset({("Ada", "Dan"), ("Dan", "Ivy"), ("Ivy", "Uma"), ("Ada", "Cora"), ("Cora", "Mia")})
+
+
+def test_endpoint_describes_both_people(family):
+    _, _, ids = family
+    body = relationship_path(family, "Eli", "Ivy").json()
+    assert body["person_a"] == {"id": ids["Eli"], "name": "Eli"}
+    assert body["person_b"] == {"id": ids["Ivy"], "name": "Ivy"}
+
+
+def test_endpoint_unrelated_returns_no_paths(family):
+    resp = relationship_path(family, "Uma", "Jon")
+    assert resp.status_code == 200
+    assert resp.json()["paths"] == []
+
+
+def test_endpoint_label_uses_person_b_gender(family):
+    client, tree_id, ids = family
+    person = f"/api/trees/{tree_id}/people/{ids['Eli']}"
+    client.patch(person, json={"gender": "male"})
+    try:
+        [path] = relationship_path(family, "Uma", "Eli").json()["paths"]
+        assert path["label"] == "father"
+    finally:
+        client.patch(person, json={"gender": None})
+
+
+def test_endpoint_same_person_rejected(family):
+    assert relationship_path(family, "Uma", "Uma").status_code == 400
+
+
+def test_endpoint_missing_person_returns_404(family):
+    client, tree_id, ids = family
+    resp = client.get(
+        f"/api/trees/{tree_id}/relationship-path",
+        params={"person_a": ids["Uma"], "person_b": str(uuid.uuid4())},
+    )
+    assert resp.status_code == 404
+
+
+def test_endpoint_requires_both_people(family):
+    client, tree_id, ids = family
+    resp = client.get(f"/api/trees/{tree_id}/relationship-path", params={"person_a": ids["Uma"]})
+    assert resp.status_code == 422
+
+
+def test_endpoint_requires_login(family):
+    _, tree_id, ids = family
+    with TestClient(app) as anonymous:
+        resp = anonymous.get(
+            f"/api/trees/{tree_id}/relationship-path",
+            params={"person_a": ids["Uma"], "person_b": ids["Eli"]},
+        )
+    assert resp.status_code == 401
+
+
+def test_endpoint_blocks_other_users(family, make_authed_client):
+    _, tree_id, ids = family
+    stranger = make_authed_client()
+    resp = stranger.get(
+        f"/api/trees/{tree_id}/relationship-path",
+        params={"person_a": ids["Uma"], "person_b": ids["Eli"]},
+    )
+    assert resp.status_code == 403
