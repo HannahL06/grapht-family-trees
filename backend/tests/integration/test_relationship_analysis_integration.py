@@ -18,7 +18,7 @@ from app import relationship_analysis
 from app.core.db import run_query
 
 # Ada & Bram's grandchildren Eli and Ivy are first cousins who marry and
-# have Uma (the sample-fam shape). Pat is Uma's child, so must never show up
+# have Uma (the same family as the unit tests). Pat is Uma's child, so must never show up
 # as her ancestor.
 SEED = {
     "Cora": ["Ada", "Bram"], "Dan": ["Ada", "Bram"],

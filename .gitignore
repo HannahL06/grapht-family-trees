@@ -1,5 +1,14 @@
 .env
+.env.*
+!.env.example
 .venv/
 node_modules/
 __pycache__/
 .pytest_cache/
+*.log
+.coverage
+htmlcov/
+.DS_Store
+.vscode/
+.idea/
+.claude/settings.local.json

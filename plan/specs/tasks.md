@@ -3,7 +3,7 @@
 Each task is ~1–2 hours and written as a self-contained brief you can hand to a coding agent.
 Before handing a task to an agent, paste in the relevant steering files (`product.md`, `tech.md`, `structure.md`) as context.
 
-**Endpoint paths:** every backend route listed in these briefs (e.g. `GET /trees`, `POST /auth/login`, `GET /me`) is actually served under the `/api` prefix (`/api/trees`, `/api/auth/login`, `/api/me`), and the docs are at `/api/docs`. Briefs omit the prefix for brevity. Only `GET /` (health check) and `/demo` are unprefixed. In frontend code, the axios client's `baseURL: '/api'` adds the prefix, so calls are written without it.
+**Endpoint paths:** every backend route listed in these briefs (e.g. `GET /trees`, `POST /auth/login`, `GET /me`) is actually served under the `/api` prefix (`/api/trees`, `/api/auth/login`, `/api/me`), and the docs are at `/api/docs`. Briefs omit the prefix for brevity. Only `GET /` (health check) is unprefixed. (The early `/demo` test page has been removed; the React app replaced it.) In frontend code, the axios client's `baseURL: '/api'` adds the prefix, so calls are written without it.
 
 **Status key:** `[ ]` not started · `[~]` in progress · `[x]` done · `[-]` skipped/cut
 
@@ -47,6 +47,8 @@ Originally: a second AuraDB Free instance for practice, like staging vs. product
 ---
 
 ### 1.4 Seed script — small dataset [x]
+**Deleted 2026-12-08:** `seed.py` was removed during the cleanup; the tests build this family themselves.
+
 **Agent brief:** Create `backend/seed/seed.py`. It should connect to Neo4j using the same `app/core/db.py` connection. Clear all existing data first (`MATCH (n) DETACH DELETE n`). Then create: 20 Person nodes with properties `id` (UUID), `tree_id` (use a fixed UUID for now), `name`, and optional `birth_year`. Create `PARENT_OF` edges to form: 2 grandparent pairs at the top, 2 sets of parents below them, 4 people in the "current generation" — including at least one cousin marriage (two cousins who are also partners). Add `MARRIED_TO` edges for the couples. Print a summary of how many nodes and edges were created.
 
 **Done when:** Script runs without errors, and the Aura Console shows the expected nodes and edges.
@@ -237,7 +239,7 @@ Do this before the integration tests of 3.4 onward, so no test writes to AuraDB 
 - **Done:** tests split into `tests/unit/` (plain `pytest`, no database, seconds) and `tests/integration/` (`pytest tests/integration`); `pytest.ini` runs only unit tests by default; tests that need no database (login checks, request validation) moved to `tests/unit/test_api_validation.py` behind a no-database guard; `.github/workflows/ci.yml` drafted (Task 5.3).
 - **Test database:** a local Neo4j in Docker (`docker run -d --name grapht-test-neo4j -p 7688:7687 -e NEO4J_AUTH=neo4j/<password> -e NEO4J_PLUGINS='["apoc"]' neo4j:5`; APOC is needed by the ancestor climb, Task 3.1a). New settings `NEO4J_TEST_URI`, `NEO4J_TEST_USERNAME`, `NEO4J_TEST_PASSWORD` in `backend/.env`, next to the real `NEO4J_*` settings, with different names so they never mix (placeholders in `.env.example`; CI sets them as environment variables). The test setup reads them from the file without loading the real settings. `tests/integration/conftest.py` points the app at them before it is imported; skips the integration tests with a how-to message if they're missing, refuses to run if they match the real database, and only then wipes the test database at the start of a run.
 - **Shared users:** register two users once per run (an owner, and a second user for cross-user checks) instead of one per test; only the registration/login tests create their own.
-- **File layout:** split `unit/test_api_validation.py` into `unit/test_auth.py`, `test_trees.py`, `test_people.py`, `test_relationships.py` (fixtures into `unit/conftest.py`); rename `unit/test_health.py` to `test_app.py`; split `integration/test_integration.py` by its section headings into `test_auth_integration.py`, `test_trees_integration.py`, `test_people_integration.py`, `test_relationships_integration.py`, `test_relationship_analysis_integration.py` (already exists for the ancestor climb, Task 3.1a; the graph-endpoint tests join it); rename `test_relationship_path.py` to `test_relationship_path_integration.py`. Tests are moved, not changed.
+- **File layout:** split `unit/test_api_validation.py` into `unit/test_auth.py`, `test_trees.py`, `test_people.py`, `test_relationships.py` (fixtures into `unit/conftest.py`); rename `unit/test_health.py` to `test_app.py`; split `integration/test_integration.py` by its section headings into `test_auth_integration.py`, `test_trees_integration.py`, `test_people_integration.py`, `test_relationships_integration.py`, `test_relationship_analysis_integration.py` (already exists for the ancestor climb, Task 3.1a); rename `test_relationship_path.py` to `test_relationship_path_integration.py`. Tests are moved, not changed. **Done (2026-12-08):** as above, plus `test_app_integration.py` for the readiness check and `integration/helpers.py` for the shared helpers (`add_person`, `marry`, ...); `tree_ids` moved into the integration `conftest.py`. `/graph` moved to `trees.py`, so its tests sit with the trees and relationships tests.
 
 **Done when:** `pytest tests/integration` passes against the Docker test database with AuraDB untouched (no new users, trees or people there), registers only the users the auth tests need, and runs clearly faster than the old ~5 minutes; the files match `structure.md`.
 
@@ -281,10 +283,10 @@ Also write `trace_route(ancestors, ancestor_id, distance, first_steps=None)`, an
 
 ---
 
-### 3.4 Relationship-path API endpoint [~]
+### 3.4 Relationship-path API endpoint [x]
 **Agent brief:** In `backend/app/relationship_analysis.py`, implement `GET /trees/{tree_id}/relationship-path?person_a={id}&person_b={id}`. It should: call `get_ancestors` for both people, call `find_common_ancestors`, then call `classify_relationship` (made gender-specific with `specific_label`, using person B's `gender`, read in the same query that checks both people exist) and `trace_route` (once toward each person) for each common ancestor, and return an object `{person_a: {id, name}, person_b: {id, name}, paths}` (an object rather than a bare list, so fields can be added later without breaking callers), where `paths` is a list of `{ancestor_id, ancestor_name, label, route_count, edges}` objects, `edges` is the combined `[[parent_id, child_id], …]` from both sides and `route_count` is routes to A × routes to B. If no common ancestors are found, `paths` is empty. Require authentication. Test against seed data for the cousin-marriage pair — should return multiple paths. Endpoint tests: `backend/tests/integration/test_relationship_path.py` (written test-first; renamed to `test_relationship_path_integration.py` in 3.0's file split). The real ancestor climb is already covered by `test_relationship_analysis_integration.py` (Task 3.1a).
 
-**Status (2026-12-09):** endpoint built (`get_relationship_path`, with helpers `_get_pair` and `_names`); all 10 endpoint tests pass against the Docker test database, using a copy of the seed family built through the API. Still to do: call it for Eli and Ivy against the real seed data in AuraDB (run the app locally).
+**Status (2026-12-09):** endpoint built (`get_relationship_path`, with helpers `_get_pair` and `_names`); all 10 endpoint tests pass against the Docker test database, using a copy of the seed family built through the API. Checked against the real seed data in AuraDB (2026-12-09).
 
 **Done when:** The endpoint returns multiple relationship paths for the cousin-marriage pair in the seed data, with correct labels, and each path's edges form connected chains from the ancestor (Ada or Bram) down to both Eli and Ivy.
 
@@ -329,7 +331,7 @@ Before building access control (3.5–3.7), stop and reconsider the flat one-fil
 
 ---
 
-### 3.9 Parent-loop check (cycle prevention) [ ]
+### 3.9 Parent-loop check (cycle prevention) [x]
 **Agent brief:** Nothing stops A→B and B→A as `PARENT_OF` today, so a person can become their own ancestor (`design.md` deferred this check until Task 3.1's ancestor walk existed; it does now). In `create_relationship` (`relationships.py`), before creating `PARENT_OF` from parent P to child C, reject it with 400 if C is P or one of P's ancestors: reuse `get_ancestors(P, tree_id)` and check whether C is in it, rather than writing a second traversal. Also make `get_ancestors` safe on data that already contains a loop: it must still stop (the 22-generation cap already bounds it) and should not report the person as their own ancestor.
 
 Tests: `tests/integration/test_relationships_integration.py` (A→B then B→A is rejected; a longer loop A→B→C then C→A is rejected; a normal grandparent edge is still allowed) and `tests/unit/test_relationship_analysis.py` (`get_ancestors` on looped fake data stops and leaves the person only at distance 0).
@@ -343,12 +345,12 @@ Tests: `tests/integration/test_relationships_integration.py` (A→B then B→A i
 
 **Bugs:**
 - **Clearing a person's name breaks the tree.** `PersonUpdate.name` accepts `null`, so `PATCH .../people/{id}` with `{"name": null}` stores a nameless person, fails with a 500 (the response requires a name) and makes every later people list for that tree fail too. Reject a null name with 422. Unit test in `unit/test_people.py`.
-- **The seed script crashes.** `seed.py` defines `emily` but its parent list uses `wendy`, so a run wipes the database and then fails with a `NameError` before creating any relationships. Fix the name, and add `integration/test_seed_integration.py`, which runs the seed against the test database and checks the people and relationship counts and the Eli/Ivy cousin marriage. (The seed wipes the whole database it points at; this test must only ever run against the test database.)
+- **The seed script crashes.** Resolved 2026-12-08 by deleting `seed.py` (and the demo login it created): nothing in the app or tests used it, and it wiped the whole database, users included.
 
 **Unit tests (no database):**
 - `unit/test_security.py`: password hash/verify round trip; access and refresh tokens carry the right `type` and expiry; an expired token and a token signed with another secret are rejected by `decode_token`.
 - `unit/test_auth.py`: expired access token on `/me` and expired refresh token on `/auth/refresh` → 401; register with missing fields → 422.
-- `unit/test_app.py`: `/demo` returns the HTML page.
+- `unit/test_app.py`: health checks and the required-settings check at startup.
 - Decide, then test, the rules that don't exist yet: empty names for trees and people (`""` is accepted today), a death year before the birth year, very long text.
 
 **Integration tests (test database):**
@@ -464,7 +466,7 @@ Tests: `tests/integration/test_relationships_integration.py` (A→B then B→A i
 ### 5.6 Large seed script + demo data [~]
 **Status (2026-12-07):** a "Large Test Tree (3700 people)" exists in AuraDB and the graph endpoint and layouts were measured and tuned up to 10,000 people (`design.md`), but there is no generator script in the repo, so the data can't be recreated, and the relationship-path checks below need Task 3.4.
 
-**Agent brief:** Expand `backend/seed/seed.py` to generate ~2,500 Person nodes across ~20 generations with realistic pedigree collapse patterns. Strategy: generate a base population of ~100 "founder" couples at the top, then each generation has children who sometimes marry cousins from the same generation (introduce cousin marriages at a rate that produces 10–20 meaningful multi-path relationship cases). Name people with generated names (can use a simple list). Run the script against the production AuraDB. Test the relationship-path endpoint against at least 3 known cousin-marriage pairs in the generated data and verify multi-path results.
+**Agent brief:** (`seed.py` was deleted 2026-12-08, so this is a new script; it must not wipe the database.) Write a script in `backend/scripts/` to generate ~2,500 Person nodes across ~20 generations with realistic pedigree collapse patterns. Strategy: generate a base population of ~100 "founder" couples at the top, then each generation has children who sometimes marry cousins from the same generation (introduce cousin marriages at a rate that produces 10–20 meaningful multi-path relationship cases). Name people with generated names (can use a simple list). Run the script against the production AuraDB. Test the relationship-path endpoint against at least 3 known cousin-marriage pairs in the generated data and verify multi-path results.
 
 **Also check layout behavior at scale:** render this data in both the ForceAtlas2 and dagre layouts (Tasks 2.7, 4.1) and confirm that distant/weakly-connected branches visually separate and that denser branches get proportionally more space, without custom layout code. Test at ~2,500 nodes (the minimum target) and also at 10,000+, since larger trees are an explicit goal. If either layout is too slow or cluttered at that size, that's the signal to lean on branch collapse/expand (Task 4.4), loading only part of the tree at a time (the `/graph` endpoint's root-person/depth options), and the zoom-clustering backlog item rather than writing a custom layout.
 

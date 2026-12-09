@@ -1,8 +1,7 @@
 """Relationship-path endpoint tests (Task 3.4), written test-first.
 
 Integration tests: they call the real API and database. The family is built
-through the API in its own tree once for the whole file (sample-fam is not
-touched), then deleted. Unit tests for the functions behind the endpoint
+through the API in its own tree once for the whole file, then deleted. Unit tests for the functions behind the endpoint
 (Tasks 3.1-3.3) are in tests/unit/test_relationship_analysis.py.
 
 Labels describe what person B is to person A: Uma vs. Eli gives "parent".
@@ -88,11 +87,27 @@ def test_endpoint_cousin_marriage_pair(family):
 
 
 def test_endpoint_direct_line(family):
-    resp = relationship_path(family, "Uma", "Eli")
+    resp = relationship_path(family, "Eli", "Cora")
     assert resp.status_code == 200
     assert named(family, resp.json()) == {
-        ("Eli", "parent", 1, frozenset({("Eli", "Uma")})),
+        ("Cora", "parent", 1, frozenset({("Cora", "Eli")})),
     }
+
+
+def test_endpoint_direct_line_plus_other_paths(family):
+    """Cora is Uma's grandmother through Eli and her great-aunt through Ivy.
+    The direct line doesn't hide the great-aunt paths."""
+    resp = relationship_path(family, "Uma", "Cora")
+    assert resp.status_code == 200
+    assert named(family, resp.json()) == {
+        ("Cora", "grandparent", 1, frozenset({("Cora", "Eli"), ("Eli", "Uma")})),
+        ("Ada", "great-aunt/uncle", 1,
+         frozenset({("Ada", "Dan"), ("Dan", "Ivy"), ("Ivy", "Uma"), ("Ada", "Cora")})),
+        ("Bram", "great-aunt/uncle", 1,
+         frozenset({("Bram", "Dan"), ("Dan", "Ivy"), ("Ivy", "Uma"), ("Bram", "Cora")})),
+    }
+    # Closest first: the direct line, then the great-aunt paths.
+    assert resp.json()["paths"][0]["label"] == "grandparent"
 
 
 def test_endpoint_related_two_ways_highlights_only_independent_routes(family):
@@ -123,14 +138,28 @@ def test_endpoint_unrelated_returns_no_paths(family):
 
 
 def test_endpoint_label_uses_person_b_gender(family):
+    """Eli vs his mother Cora has exactly one path, so this checks only the
+    label: neutral without a gender, gendered from Cora's once it is set."""
     client, tree_id, ids = family
-    person = f"/api/trees/{tree_id}/people/{ids['Eli']}"
-    client.patch(person, json={"gender": "male"})
+    person = f"/api/trees/{tree_id}/people/{ids['Cora']}"
+
+    def label():
+        [path] = relationship_path(family, "Eli", "Cora").json()["paths"]
+        return path["label"]
+
+    assert label() == "parent"
+    client.patch(person, json={"gender": "female"})
     try:
-        [path] = relationship_path(family, "Uma", "Eli").json()["paths"]
-        assert path["label"] == "father"
+        assert label() == "mother"
     finally:
         client.patch(person, json={"gender": None})
+
+
+def test_endpoint_parent_in_a_cousin_marriage_is_also_a_cousin(family):
+    """Eli is Uma's father, and also her 1st cousin once removed through Ada
+    and Bram (her mother Ivy is his cousin). Closest path first."""
+    labels = [p["label"] for p in relationship_path(family, "Uma", "Eli").json()["paths"]]
+    assert labels == ["parent", "1st cousin once removed", "1st cousin once removed"]
 
 
 def test_endpoint_same_person_rejected(family):

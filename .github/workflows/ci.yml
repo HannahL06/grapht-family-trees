@@ -1,4 +1,4 @@
-# Backend CI (Task 5.3). Runs on GitHub's servers, not locally.
+# CI (Task 5.3). Runs on GitHub's servers, not locally.
 #
 #   unit         plain `pytest`: fast tests, no database. Every push to main
 #                and every pull request.
@@ -7,10 +7,14 @@
 #                It never touches AuraDB, so no real credentials are needed.
 #                Every pull request (not on plain pushes to main, which
 #                arrive through pull requests anyway).
+#   frontend     oxlint and a production build of the React app. Every push
+#                to main and every pull request, like unit.
 #
-# Relies on the planned test layout: pytest.ini's testpaths = tests/unit, and
+# Relies on the test layout: pytest.ini's testpaths = tests/unit, and
 # integration tests reading NEO4J_TEST_URI / _USERNAME / _PASSWORD.
-# Frontend (Task 5.x) and Docker build (Task 5.2) jobs come later.
+# Render's "deploy when checks pass" waits for every job here, so a broken
+# frontend build also stops a production deploy. A Docker build job (Task
+# 5.2) comes later.
 
 name: CI
 
@@ -89,3 +93,22 @@ jobs:
             backend/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: pytest tests/integration --tb=short
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Same major version as Render's static site (NODE_VERSION in render.yaml).
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # npm ci installs exactly what package-lock.json lists, and fails if it
+      # is out of step with package.json.
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

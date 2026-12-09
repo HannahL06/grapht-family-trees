@@ -53,6 +53,7 @@ Add a row each session. Use it to recompute the projected finish at each checkpo
 | 2026-12-07 | 3.2 Ancestor intersection and path finding | 2.5 | 0.75 | `find_common_ancestors` and `trace_route` written as pure functions; added the routes-must-split rule (so siblings aren't also cousins), `via_a`/`via_b`, and `trace_route`'s `first_steps`. All 3.1/3.2 unit tests pass. Renamed `analysis.py` to `relationship_analysis.py`. |
 | 2026-12-08 | 3.3 Relationship classification | 1.5 | 1.5 | `classify_relationship` with match/case; added gendered labels (`LABELS`, `specific_label`, using B's stored gender, neutral fallback). All classification tests pass. |
 | 2026-12-08 | 3.1a Single-query ancestor climb with APOC | 1.5 (added) | 1.5 | Checked APOC on Aura, ran the `expandConfig` climb by hand for Uma (matched 3.1). Replaced `get_parents` and the loop; climb tests moved to integration; APOC turned on in CI. Its 7 integration tests pass against the Docker test database (3.0). |
+| 2026-12-09 | 3.4 Relationship-path API endpoint | 1.5 | 0.25 | `get_relationship_path` plus `_get_pair` and `_names`; four queries per request. Returns `{person_a, person_b, paths}` (an object so fields can be added later; empty `paths` = not related). All 10 endpoint tests pass against Docker; checked against the real seed data in AuraDB. |
 
 ## Open
 - Hard deadline date: **TBD**. Not needed while scope is fixed, but it decides when cuts would become necessary.

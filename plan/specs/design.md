@@ -29,10 +29,11 @@ Neo4j has no fixed schema: labels, properties and relationship types exist by co
 - `(Person)-[:PARENT_OF {id}]->(Person)`, direction parent → child
 - `id` (UUID, generated in Python at creation, same pattern as `Person.id`/`Tree.id`) — NOT `elementId(r)`. Neo4j's own docs warn element IDs aren't guaranteed stable outside a single transaction, can be reused after deletion, and can change across a restore, dump/load, or database copy. Relationships need an explicit application-level `id` property for the same reason nodes have one.
 - One edge per parent-child pair; both people must be in the same tree
-- No count limit (a child may have >2 parents; a person may parent any number of children) — `PARENT_OF` represents biological parentage only (per scope boundaries). Step/adoptive relationships are deferred: future relationship types (e.g. `STEP_PARENT_OF`, `ADOPTED_PARENT_OF`) once the core app works, not folded into `PARENT_OF` now.
+- At most two parents per person (a person may parent any number of children): `PARENT_OF` represents biological parentage only (per scope boundaries). A third parent is rejected with 400 at creation (`MAX_PARENTS` in `relationships.py`); posting an existing parent link again still succeeds. The frontend disables "+ Parent" once someone has two. Step/adoptive relationships are deferred: future relationship types (e.g. `STEP_PARENT_OF`, `ADOPTED_PARENT_OF`) once the core app works, not folded into `PARENT_OF` now.
 - Enforced in `relationships/repository.py` at creation, via `MERGE` on the exact directed pattern (not `CREATE`) — Neo4j has no constraint type for "at most one edge between these two nodes," so this must be checked/handled in code, not the database
 - No self-relationship (`person_a_id != person_b_id`), checked before any Cypher runs
-- Cycle prevention (a person cannot become their own ancestor) is deferred to Task 3.9, which reuses Task 3.1's ancestor walk rather than writing a second version. Until then, this is not checked; avoid creating cyclic data by hand.
+- Cycle prevention (a person cannot become their own ancestor) is enforced (Task 3.9): before creating P→C, `create_relationship` rejects it with 400 if C is P or one of P's ancestors, reusing `get_ancestors` inside the same locked transaction. A second route to the same ancestor (cousin marriage) is not a loop and stays allowed. `get_ancestors` is also safe on looped data made before the check: it never lists a person as their own ancestor and doesn't follow the loop round.
+- Both checks run behind a write lock on the two people, so concurrent requests on the same child are serialized. Two simultaneous links on four *different* people could still close a long loop between them; this is rare enough to accept.
 
 ### MARRIED_TO (relationship)
 - `(Person)-[:MARRIED_TO {id}]->(Person)`
@@ -52,9 +53,9 @@ Neo4j has no fixed schema: labels, properties and relationship types exist by co
 
 ## Backend Layering
 
-Organized by feature, **one file per feature**: `auth.py`, `trees.py`, `access.py`, `people.py`, `relationships.py`, `relationship_analysis.py` — each holds its own Pydantic schemas, FastAPI routes, and Cypher together. No router/service/repository split: considered, then deliberately dropped as unnecessary ceremony for a solo project at this scale. Shared pieces live in `core/` (config, Neo4j driver, security, dependencies).
+Organized by feature, **one file per feature**: `auth.py`, `trees.py`, `access.py` (Phase 3, not created yet), `people.py`, `relationships.py`, `relationship_analysis.py`, plus `kinship.py` for the relationship algorithm — each holds its own Pydantic schemas, FastAPI routes, and Cypher together. No router/service/repository split: considered, then deliberately dropped as unnecessary ceremony for a solo project at this scale. Shared pieces live in `core/` (config, Neo4j driver, security, dependencies).
 - All Cypher is fully parameterized, with `tree_id` on every tree-scoped query.
-- The relationship-classification functions in `relationship_analysis.py` (`find_common_ancestors`, `classify_relationship`, `trace_route`) are written as plain functions with no database calls inside them, so they're still unit tested with plain dicts, even though they live in the same file as routes that do touch the database.
+- The relationship algorithm (`find_common_ancestors`, `trace_route`, `classify_relationship`, `specific_label`) lives in `kinship.py`: plain functions with no database calls and no routes, unit tested with plain dicts. `relationship_analysis.py` fetches each person's ancestors from Neo4j (`get_ancestors`) and serves the endpoint.
 - Tree isolation and Cypher-injection audits mean reading these feature files — there's nowhere else Cypher could be. See `steering/structure.md` for the full layout.
 - If Phase 3's access-control logic ends up needing a shared place to live across many routes, reconsider pulling that specific logic into `core/dependencies.py` (already planned) rather than reintroducing a full layered split.
 
@@ -93,7 +94,7 @@ Every person belongs to exactly one tree, and no edge ever crosses trees. `tree_
 5. **Return** one result per common ancestor and distance pair: the full label, the number of routes, and the parent→child edges on those routes, so the UI can highlight them.
 
 ### Direct-line rule (found in the Cypher spike)
-The BFS must include the person themself at distance 0 (`*0..22`, not `*1..22`). If any common ancestor has distance 0 for either person, one is the other's ancestor: the relationship is a direct line. Report only that, and ignore the other common ancestors, which are just further up the same line. Otherwise, e.g. Eli vs. his mother Cora would also return Ada and Bram at (2, 1) and be misread as "uncle".
+The BFS must include the person themself at distance 0 (`*0..22`, not `*1..22`). If a common ancestor is at distance 0 for either person, one is the other's ancestor: that is a direct-line result, and it is always reported. The other common ancestors are still checked, with the same split rule as everyone else: they count only if the two routes go down different children there. That rule is what stops Eli vs. his mother Cora from also returning Ada and Bram at (2, 1) as "uncle" (Eli reaches them only through Cora). It does not stop real extra paths: in the seed's cousin marriage, Cora is Uma's grandmother through Eli and also her great-aunt through Ivy (Ada and Bram at (3, 1)), and Eli is Uma's father and also her 1st cousin once removed. (An earlier version reported only the direct line and dropped these.)
 
 ### Classification rules (Python)
 - `depth_a=1, depth_b=0` (or reverse) → direct line (parent/child)
@@ -150,15 +151,15 @@ Highlighting all routes through one ancestor at once is the default. Stepping th
 ## API Design
 
 ### URL structure
-Every data route is served under the `/api` prefix (e.g. `/api/trees`, `/api/auth/login`, `/api/me`), and so are the generated docs (`/api/docs`). The frontend's dev proxy and any production reverse proxy forward `/api/*` unchanged. `GET /` (health check) and `/demo` stay unprefixed. The prefix also keeps API calls separate from React page URLs like `/trees`.
+Every data route is served under the `/api` prefix (e.g. `/api/trees`, `/api/auth/login`, `/api/me`), and so are the generated docs (`/api/docs`). The frontend's dev proxy and any production reverse proxy forward `/api/*` unchanged. Only `GET /` (health check) stays unprefixed. The prefix also keeps API calls separate from React page URLs like `/trees`.
 
 All tree-scoped resources live under `/api/trees/{tree_id}/`.
 Authorization is enforced at the tree level via the `get_accessible_trees` dependency.
 
 ### Key endpoint decisions
-- `GET /trees/{tree_id}/graph` accepts optional `root_person_id` and `depth` query params — avoids pulling all 2,500 people for visualization by default
+- `GET /trees/{tree_id}/graph` (in `trees.py`) returns the whole tree: `{nodes: [{id, name}], edges: [{source, target, type, divorced, marriage_year, divorce_year}]}`. Optional `root_person_id` and `depth` query params, to load part of a large tree, are planned but not built.
 - `GET /trees/{tree_id}/relationship-path?person_a={id}&person_b={id}` returns an object, `{person_a: {id, name}, person_b: {id, name}, paths}`, so fields can be added later without breaking callers. `paths` holds one entry per common ancestor and pair of distances (multiple paths possible), closest first, each `{ancestor_id, ancestor_name, label, route_count, edges: [[parent_id, child_id], …]}`; `edges` lets the UI highlight the routes in the graph. `label` is what B is to A, gendered from B's stored gender. When there's no common ancestor within 22 generations, `paths` is empty; the frontend writes the "not related" wording. Errors: 400 for the same person twice, 404 if either person isn't in the tree, 422 if a parameter is missing, 401/403 from the tree access check. Four queries per request: the pair check, two APOC climbs, the ancestor names.
-- Relationship IDs are the Neo4j internal relationship ID (or a generated UUID on the edge) — needed for DELETE
+- Relationship IDs are a generated UUID stored on the edge (`r.id`), not Neo4j's internal id — needed for edit and DELETE (see the PARENT_OF section)
 
 ### Full endpoint list
 See `plan/original-spec.md` → "API Endpoint List" section.
@@ -195,7 +196,6 @@ If it gets unwieldy in Phase 4, add Zustand (lightweight).
 - Trade-off accepted: more assembly than Cytoscape (renderer + layout packages + hand-built collapse/expand), in exchange for headroom at scale.
 - Rendering speed is only one limit on large trees. Fetching, laying out and drawing the whole tree at 10,000+ people will also need loading a part of the tree at a time (the `/graph` endpoint's planned root-person/depth options) and clustering when zoomed out.
 - **Measured 2026-11-11 (10,000 people, 14,000 links):** the dominant costs were the database round trips and the layout, not the drawing. `GET /graph` went from ~5 s to ~2 s by (a) fetching whole results in one round trip in `run_query` (`fetch_size=-1`; the default pages 1,000 rows per round trip), (b) returning nodes and edges as two lists in one row, and (c) returning `JSONResponse` so FastAPI does not run `jsonable_encoder` over 24,000 items (~0.6 s). The Tree view layout is the other scaling limit: dagre took 25 s for 2,500 people (3 s with its `longest-path` ranker, still ~45 s extrapolated to 10,000), so trees above 1,500 couples use a simple linear-time layered layout (0.2 s for 10,000) with a barycenter ordering. The Graph view (ForceAtlas2 in a worker) never blocks the page.
-- The `/demo` page is separate throwaway code and still uses Cytoscape from a CDN; it is not part of this decision.
 
 ---
 

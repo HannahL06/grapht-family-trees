@@ -78,6 +78,9 @@ function MarriageFields({ title, value, onChange }) {
   )
 }
 
+// Biological parents per person; the backend enforces the same limit.
+const MAX_PARENTS = 2
+
 /**
  * One form for adding a member, editing one, and adding a relative.
  *  - person:          pre-fill values (edit mode)
@@ -85,6 +88,7 @@ function MarriageFields({ title, value, onChange }) {
  *  - askMarriageYear: spouse mode; one optional marriage-year field
  *  - onAddRelative(kind) / onDelete: edit mode; show "Add a relative" buttons
  *    and a Delete link (the caller swaps this dialog for the next one)
+ *  - parentCount:     edit mode; "+ Parent" is disabled at two parents
  *  - onSubmit(values) must throw on failure; the form shows the message and
  *    stays open. An error with `userMessage` is shown as written.
  */
@@ -95,6 +99,7 @@ export default function MemberFormDialog({
   spouses = [],
   askMarriageYear = false,
   onAddRelative,
+  parentCount = 0,
   onDelete,
   onSubmit,
   onClose,
@@ -197,11 +202,21 @@ export default function MemberFormDialog({
               <div>
                 <div className="mb-2 text-[13px] font-medium">Add a relative</div>
                 <div className="flex flex-wrap gap-2">
-                  {['parent', 'spouse', 'child'].map((kind) => (
-                    <Button key={kind} variant="soft" onClick={() => onAddRelative(kind)}>
-                      + {kind[0].toUpperCase() + kind.slice(1)}
-                    </Button>
-                  ))}
+                  {['parent', 'spouse', 'child'].map((kind) => {
+                    // The backend allows at most two parents per person
+                    const full = kind === 'parent' && parentCount >= MAX_PARENTS
+                    return (
+                      <Button
+                        key={kind}
+                        variant="soft"
+                        disabled={full}
+                        title={full ? `${form.name.trim() || 'This person'} already has two parents` : undefined}
+                        onClick={() => onAddRelative(kind)}
+                      >
+                        + {kind[0].toUpperCase() + kind.slice(1)}
+                      </Button>
+                    )
+                  })}
                 </div>
               </div>
             )}

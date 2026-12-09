@@ -99,8 +99,6 @@ def config_points_at_test_db() -> bool:
 
     return config.NEO4J_URI == TEST_SETTINGS["NEO4J_URI"]
 
-TEST_PASSWORD = "correct-horse-battery-staple"
-
 
 @pytest.fixture
 def client():
@@ -146,3 +144,12 @@ def make_authed_client():
 @pytest.fixture
 def authed_client(make_authed_client):
     return make_authed_client()
+
+
+@pytest.fixture
+def tree_ids(authed_client):
+    tree_a = authed_client.post("/api/trees", json={"name": "Tree A"}).json()["id"]
+    tree_b = authed_client.post("/api/trees", json={"name": "Tree B"}).json()["id"]
+    yield tree_a, tree_b
+    authed_client.delete(f"/api/trees/{tree_a}")
+    authed_client.delete(f"/api/trees/{tree_b}")
