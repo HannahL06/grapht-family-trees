@@ -1,32 +1,31 @@
-import { useEffect, useState } from 'react'
-import { listPeople } from '../api/people'
+import { useMemo, useState } from 'react'
 import { Button, CloseIcon, PillToggle, RelationshipIcon, SearchIcon } from './ui'
 
-/** Search: a button that expands into a field with a results list under it. */
-function PersonSearch({ treeId, onPick }) {
+// Most matches listed at once; type more to narrow it down.
+const MAX_RESULTS = 50
+
+/**
+ * Search: a button that expands into a field with a results list under it.
+ * Searches `people` ({id, name}, the tree page already has everyone from the
+ * graph), so results appear as you type with no request to the server.
+ */
+function PersonSearch({ people, onPick }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState([])
 
-  // Debounced: wait 250 ms after the last keystroke, ignore stale replies.
-  useEffect(() => {
-    if (!open || !query.trim()) return
-    let cancelled = false
-    const timer = setTimeout(() => {
-      listPeople(treeId, query.trim())
-        .then((people) => !cancelled && setResults(people))
-        .catch(() => !cancelled && setResults([]))
-    }, 250)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [treeId, open, query])
+  // Same match as the server's search: the name contains the text, any case.
+  const results = useMemo(() => {
+    const text = query.trim().toLowerCase()
+    if (!text) return []
+    return people
+      .filter((p) => p.name.toLowerCase().includes(text))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .slice(0, MAX_RESULTS)
+  }, [people, query])
 
   function close() {
     setOpen(false)
     setQuery('')
-    setResults([])
   }
 
   if (!open) {
@@ -43,7 +42,6 @@ function PersonSearch({ treeId, onPick }) {
     )
   }
 
-  const shown = query.trim() ? results : []
   return (
     <div className="relative">
       <div className="flex min-h-9 w-60 items-center gap-2 rounded-lg border border-accent bg-card pr-[3px] pl-2.5">
@@ -67,7 +65,7 @@ function PersonSearch({ treeId, onPick }) {
       </div>
       {query.trim() && (
         <div className="absolute top-full left-0 z-30 mt-1.5 flex max-h-72 w-60 flex-col overflow-y-auto rounded-xl border border-rule bg-card p-1">
-          {shown.map((p) => (
+          {results.map((p) => (
             <button
               key={p.id}
               type="button"
@@ -80,7 +78,7 @@ function PersonSearch({ treeId, onPick }) {
               {p.name}
             </button>
           ))}
-          {shown.length === 0 && <p className="px-2.5 py-2 text-sm text-muted">No matches</p>}
+          {results.length === 0 && <p className="px-2.5 py-2 text-sm text-muted">No matches</p>}
         </div>
       )}
     </div>
@@ -92,7 +90,7 @@ function PersonSearch({ treeId, onPick }) {
  * Graph/Tree switch and the relationship calculator. (Adding a member is the
  * floating + button on the canvas, not part of the top bar.)
  */
-export default function TreeToolbar({ treeId, treeName, view, onViewChange, onPick }) {
+export default function TreeToolbar({ people, treeName, view, onViewChange, onPick }) {
   return (
     <>
       <span
@@ -101,7 +99,7 @@ export default function TreeToolbar({ treeId, treeName, view, onViewChange, onPi
       >
         {treeName}
       </span>
-      <PersonSearch treeId={treeId} onPick={onPick} />
+      <PersonSearch people={people} onPick={onPick} />
       <PillToggle
         compact
         label="Tree layout"

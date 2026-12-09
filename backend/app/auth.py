@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from neo4j.exceptions import ConstraintError
 from pydantic import BaseModel
 
-from app.core.db import run_query
+from app.core.db import read_query, run_query
 from app.core.dependencies import get_current_user
 from app.core.security import (
     create_access_token,
@@ -17,19 +17,6 @@ from app.core.security import (
 )
 
 router = APIRouter()
-
-
-def ensure_user_constraints() -> None:
-    """Call once at app startup. Neo4j enforces these — a duplicate email
-    is rejected by the database itself, not just by application code."""
-    run_query(
-        "CREATE CONSTRAINT user_email_unique IF NOT EXISTS "
-        "FOR (u:User) REQUIRE u.email IS UNIQUE"
-    )
-    run_query(
-        "CREATE CONSTRAINT user_id_unique IF NOT EXISTS "
-        "FOR (u:User) REQUIRE u.id IS UNIQUE"
-    )
 
 
 class UserCreate(BaseModel):
@@ -90,7 +77,7 @@ class AccessTokenResponse(BaseModel):
 
 @router.post("/auth/login", response_model=TokenResponse)
 def login(body: LoginRequest):
-    rows = run_query(
+    rows = read_query(
         "MATCH (u:User {email: $email}) RETURN u.id AS id, u.password_hash AS password_hash",
         {"email": body.email.lower()},
     )
@@ -122,7 +109,7 @@ def refresh(body: RefreshRequest):
     if payload.get("type") != "refresh":
         raise HTTPException(status_code=401, detail="Invalid token type")
 
-    rows = run_query("MATCH (u:User {id: $id}) RETURN u.id AS id", {"id": payload["sub"]})
+    rows = read_query("MATCH (u:User {id: $id}) RETURN u.id AS id", {"id": payload["sub"]})
     if not rows:
         raise HTTPException(status_code=401, detail="User no longer exists")
 

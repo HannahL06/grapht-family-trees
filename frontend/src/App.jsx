@@ -9,29 +9,31 @@ import SettingsPage from './pages/SettingsPage'
 import Styleguide from './pages/Styleguide'
 import TreesPage from './pages/TreesPage'
 import TreeView from './pages/TreeView'
-import { useTheme } from './theme'
+import { ThemeProvider } from './theme'
 
 const protectedPage = (page) => <ProtectedRoute>{page}</ProtectedRoute>
 
 function App() {
-  // Apply the saved (or OS) theme on every page; the switch itself lives in Settings.
-  useTheme()
+  // One theme state for every page (the saved or OS theme); the switch
+  // itself lives in Settings, which reads and changes this same state.
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/trees" element={protectedPage(<TreesPage />)} />
-        <Route path="/trees/:id" element={protectedPage(<TreeView />)} />
-        <Route path="/trees/:id/members" element={protectedPage(<MembersPage />)} />
-        <Route path="/trees/:id/members/:personId" element={protectedPage(<MemberPage />)} />
-        <Route path="/settings" element={protectedPage(<SettingsPage />)} />
-        <Route path="/styleguide" element={<Styleguide />} />
-        {/* anything unknown goes to the landing page */}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/trees" element={protectedPage(<TreesPage />)} />
+          <Route path="/trees/:id" element={protectedPage(<TreeView />)} />
+          <Route path="/trees/:id/members" element={protectedPage(<MembersPage />)} />
+          <Route path="/trees/:id/members/:personId" element={protectedPage(<MemberPage />)} />
+          <Route path="/settings" element={protectedPage(<SettingsPage />)} />
+          <Route path="/styleguide" element={<Styleguide />} />
+          {/* anything unknown goes to the landing page */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </ThemeProvider>
   )
 }
 

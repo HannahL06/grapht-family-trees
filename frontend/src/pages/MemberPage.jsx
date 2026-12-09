@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { errorMessage } from '../api/auth'
-import { getPerson, getRelatives, saveMemberEdit } from '../api/people'
+import { getRelatives, saveMemberEdit } from '../api/people'
 import { getTree } from '../api/trees'
 import MemberFormDialog from '../components/MemberFormDialog'
 import { AppShell, Button, PencilIcon } from '../components/ui'
@@ -46,10 +46,10 @@ export default function MemberPage() {
   // Reload when the person changes (family links) or after an edit.
   useEffect(() => {
     let cancelled = false
-    Promise.all([getPerson(treeId, personId), getRelatives(treeId, personId)])
-      .then(([p, r]) => {
+    getRelatives(treeId, personId)
+      .then((r) => {
         if (cancelled) return
-        setPerson(p)
+        setPerson(r.person)
         setRelatives(r)
         setError('')
       })

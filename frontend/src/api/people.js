@@ -8,11 +8,6 @@ export async function listPeople(treeId, search) {
   return data
 }
 
-export async function getPerson(treeId, personId) {
-  const { data } = await client.get(`/trees/${treeId}/people/${personId}`)
-  return data
-}
-
 export async function createPerson(treeId, fields) {
   const { data } = await client.post(`/trees/${treeId}/people`, fields)
   return data
@@ -46,6 +41,7 @@ export async function deletePerson(treeId, personId) {
   await client.delete(`/trees/${treeId}/people/${personId}`)
 }
 
+/** The person and their family: { person, parents, spouses, children }. */
 export async function getRelatives(treeId, personId) {
   const { data } = await client.get(`/trees/${treeId}/people/${personId}/relatives`)
   return data
