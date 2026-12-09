@@ -717,3 +717,55 @@ def test_other_users_people_and_relationships_cannot_be_changed(make_authed_clie
 def test_missing_tree_returns_404_for_logged_in_user(authed_client):
     assert authed_client.get("/api/trees/does-not-exist").status_code == 404
     assert authed_client.get("/api/trees/does-not-exist/people").status_code == 404
+
+
+# --- Atomic writes ------------------------------------------------------
+# Writes that need more than one query run in one transaction, so a failure
+# or a request arriving at the same moment can't leave half a change behind.
+
+def test_concurrent_creates_make_one_marriage_and_one_parent_edge(authed_client, tree_ids):
+    """The same pair posted many times at once (a double-click, two tabs)
+    must still end up with a single edge of each type. Calls the route
+    function from several threads so the requests really overlap."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.relationships import RelationshipCreate, create_relationship
+
+    tree_a, _ = tree_ids
+    a = _add_person(authed_client, tree_a, "A")
+    b = _add_person(authed_client, tree_a, "B")
+
+    def post(rel_type, flip):
+        x, y = (b, a) if flip else (a, b)
+        body = RelationshipCreate(person_a_id=x, person_b_id=y, type=rel_type)
+        return create_relationship(tree_a, body)["relationship_id"]
+
+    jobs = [("MARRIED_TO", i % 2 == 1) for i in range(12)]  # both directions
+    jobs += [("PARENT_OF", False)] * 12
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        ids = list(pool.map(lambda job: post(*job), jobs))
+
+    assert len(set(ids[:12])) == 1  # every marriage request got the same edge
+    assert len(set(ids[12:])) == 1
+    [row] = run_query(
+        "MATCH (:Person {id: $a})-[r]-(:Person {id: $b}) "
+        "RETURN count(DISTINCT r) AS c",
+        {"a": a, "b": b},
+    )
+    assert row["c"] == 2
+
+
+def test_delete_tree_removes_its_people_and_relationships(authed_client):
+    tree_id = authed_client.post("/api/trees", json={"name": "Doomed"}).json()["id"]
+    a = _add_person(authed_client, tree_id, "A")
+    b = _add_person(authed_client, tree_id, "B")
+    _marry(authed_client, tree_id, a, b)
+
+    assert authed_client.delete(f"/api/trees/{tree_id}").status_code == 204
+
+    [row] = run_query(
+        "OPTIONAL MATCH (p:Person {tree_id: $t}) WITH count(p) AS people "
+        "OPTIONAL MATCH (t:Tree {id: $t}) RETURN people, count(t) AS trees",
+        {"t": tree_id},
+    )
+    assert row == {"people": 0, "trees": 0}

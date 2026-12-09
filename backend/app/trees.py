@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.core.db import run_query
+from app.core.db import run_in_transaction, run_query
 from app.core.dependencies import get_current_user, require_tree_access
 
 router = APIRouter()
@@ -70,8 +70,13 @@ def update_tree(body: TreeUpdate, tree: dict = Depends(require_tree_access)):
 
 @router.delete("/trees/{tree_id}", status_code=204)
 def delete_tree(tree: dict = Depends(require_tree_access)):
-    # Two separate deletes: DETACH DELETE on a node from an OPTIONAL MATCH
-    # that found nothing would try to delete a null value, which Neo4j
-    # rejects — so people and the tree itself are deleted in separate steps.
-    run_query("MATCH (p:Person {tree_id: $tree_id}) DETACH DELETE p", {"tree_id": tree["id"]})
-    run_query("MATCH (t:Tree {id: $tree_id}) DETACH DELETE t", {"tree_id": tree["id"]})
+    # People first, then the tree, in one transaction: if either step fails,
+    # neither happens, so a tree is never left half-deleted (still listed,
+    # but with its people gone).
+    params = {"tree_id": tree["id"]}
+
+    def delete_all(run):
+        run("MATCH (p:Person {tree_id: $tree_id}) DETACH DELETE p", params)
+        run("MATCH (t:Tree {id: $tree_id}) DETACH DELETE t", params)
+
+    run_in_transaction(delete_all)
