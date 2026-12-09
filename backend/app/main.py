@@ -10,7 +10,6 @@ from app.relationship_analysis import router as analysis_router
 from app.auth import router as auth_router
 from app.demo.routes import router as demo_router
 from app.people import router as people_router
-from app.relationships import ensure_relationship_ids
 from app.relationships import router as relationships_router
 from app.trees import router as trees_router
 
@@ -18,7 +17,6 @@ from app.trees import router as trees_router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ensure_schema()  # every constraint and index (core/db_schema.py)
-    ensure_relationship_ids()
     yield
     close_driver()
 

@@ -604,8 +604,9 @@ def test_gender_is_optional_and_round_trips(authed_client, tree_ids):
 
 def test_relationships_without_id_get_one_and_relatives_works(authed_client, tree_ids):
     """Data from before relationships had ids (an old seed run) made
-    /relatives fail with a 500, so the person card never appeared."""
-    from app.relationships import ensure_relationship_ids
+    /relatives fail with a 500, so the person card never appeared. The
+    one-off script seed/backfill_relationship_ids.py fixes such data."""
+    from seed.backfill_relationship_ids import backfill_relationship_ids
 
     tree_a, _ = tree_ids
     a = _add_person(authed_client, tree_a, "A")
@@ -617,7 +618,8 @@ def test_relationships_without_id_get_one_and_relatives_works(authed_client, tre
         {"a": a, "b": b, "c": c},
     )
 
-    ensure_relationship_ids()
+    assert backfill_relationship_ids() == 2
+    assert backfill_relationship_ids() == 0  # running it again changes nothing
 
     r = authed_client.get(f"/api/trees/{tree_a}/people/{a}/relatives")
     assert r.status_code == 200
