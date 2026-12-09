@@ -84,7 +84,7 @@ JWT_SECRET=replace-with-a-long-random-string
 **2. Run the backend** (from `backend/`):
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # the app plus test tools
 uvicorn app.main:app --reload
 ```
 
@@ -102,7 +102,8 @@ The app opens at `http://localhost:5173`, and requests to `/api` are proxied to 
 **Run the tests** (from `backend/`):
 
 ```bash
-pytest
+pytest                      # unit tests: fast, no database
+pytest tests/integration    # integration tests: real API calls against Neo4j
 ```
 
 ## Project docs

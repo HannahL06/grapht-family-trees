@@ -1,0 +1,6 @@
+# Everything in requirements.txt, plus the tools for running the tests.
+# Local development and CI install this file; production installs only
+# requirements.txt.
+-r requirements.txt
+pytest==9.2.0
+httpx==0.29.0

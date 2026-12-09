@@ -14,6 +14,14 @@ import pytest
 from app.core.db import run_query
 
 
+# --- Health -------------------------------------------------------------
+
+def test_readiness_check_reaches_database(client):
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "database": "ok"}
+
+
 # --- Auth (Task 1.9) ----------------------------------------------------
 
 @pytest.fixture
@@ -105,40 +113,11 @@ def test_me_with_valid_token(client, logged_in_user):
     assert r.json()["email"] == email
 
 
-def test_me_without_token_rejected(client):
-    r = client.get("/api/me")
-    assert r.status_code == 401
-
-
-def test_me_with_garbage_token_rejected(client):
-    r = client.get("/api/me", headers={"Authorization": "Bearer garbage.not.valid"})
-    assert r.status_code == 401
-
-
-def test_me_with_refresh_token_rejected(client, logged_in_user):
-    """A refresh token must not work as an access token, even though both
-    are valid, correctly-signed JWTs — only the `type` claim tells them apart."""
-    _email, tokens = logged_in_user
-    r = client.get("/api/me", headers={"Authorization": f"Bearer {tokens['refresh_token']}"})
-    assert r.status_code == 401
-
-
 def test_refresh_issues_new_access_token(client, logged_in_user):
     _email, tokens = logged_in_user
     r = client.post("/api/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
     assert r.status_code == 200
     assert "access_token" in r.json()
-
-
-def test_refresh_with_access_token_rejected(client, logged_in_user):
-    _email, tokens = logged_in_user
-    r = client.post("/api/auth/refresh", json={"refresh_token": tokens["access_token"]})
-    assert r.status_code == 401
-
-
-def test_logout_returns_200(client):
-    r = client.post("/api/auth/logout")
-    assert r.status_code == 200
 
 
 # --- Trees (Task 1.6) -------------------------------------------------
@@ -337,16 +316,6 @@ def test_married_to_allows_polygamy(authed_client, tree_ids):
     assert r1.json()["relationship_id"] != r2.json()["relationship_id"]
 
 
-def test_self_relationship_rejected(authed_client, tree_ids):
-    tree_a, _ = tree_ids
-    person_id = _add_person(authed_client, tree_a, "Solo")
-    r = authed_client.post(
-        f"/api/trees/{tree_a}/relationships",
-        json={"person_a_id": person_id, "person_b_id": person_id, "type": "PARENT_OF"},
-    )
-    assert r.status_code == 400
-
-
 def test_relationship_rejects_person_from_other_tree(authed_client, tree_ids):
     tree_a, tree_b = tree_ids
     person_a = _add_person(authed_client, tree_a, "InTreeA")
@@ -357,17 +326,6 @@ def test_relationship_rejects_person_from_other_tree(authed_client, tree_ids):
         json={"person_a_id": person_a, "person_b_id": person_b, "type": "PARENT_OF"},
     )
     assert r.status_code == 404
-
-
-def test_invalid_relationship_type_rejected(authed_client, tree_ids):
-    tree_a, _ = tree_ids
-    a = _add_person(authed_client, tree_a, "A")
-    b = _add_person(authed_client, tree_a, "B")
-    r = authed_client.post(
-        f"/api/trees/{tree_a}/relationships",
-        json={"person_a_id": a, "person_b_id": b, "type": "NONSENSE"},
-    )
-    assert r.status_code == 422  # FastAPI/Pydantic rejects it before our code runs
 
 
 def test_delete_relationship(authed_client, tree_ids):
@@ -435,17 +393,12 @@ def test_marriage_year_create_and_patch(authed_client, tree_ids):
     assert r.json()["marriage_year"] is None
 
 
-def test_marriage_year_rejected_on_parent_of(authed_client, tree_ids):
+def test_marriage_year_rejected_on_parent_of_edit(authed_client, tree_ids):
     tree_a, _ = tree_ids
     a = _add_person(authed_client, tree_a, "A")
     b = _add_person(authed_client, tree_a, "B")
 
-    r = authed_client.post(
-        f"/api/trees/{tree_a}/relationships",
-        json={"person_a_id": a, "person_b_id": b, "type": "PARENT_OF", "marriage_year": 1990},
-    )
-    assert r.status_code == 400
-
+    # Rejecting it on create is a unit test (tests/unit/test_api_validation.py).
     rel_id = authed_client.post(
         f"/api/trees/{tree_a}/relationships",
         json={"person_a_id": a, "person_b_id": b, "type": "PARENT_OF"},
@@ -559,27 +512,22 @@ def test_divorce_year_implies_divorced_on_create(authed_client, tree_ids):
     assert r.json()["divorced"] is True and r.json()["divorce_year"] == 1990
 
 
-def test_divorce_year_with_divorced_false_rejected(authed_client, tree_ids):
+def test_divorce_year_with_divorced_false_rejected_on_edit(authed_client, tree_ids):
     tree_a, _ = tree_ids
     a = _add_person(authed_client, tree_a, "A")
     b = _add_person(authed_client, tree_a, "B")
 
-    assert _marry(authed_client, tree_a, a, b, divorced=False, divorce_year=1990).status_code == 400
+    # Rejecting it on create is a unit test (tests/unit/test_api_validation.py).
     rel_id = _marry(authed_client, tree_a, a, b).json()["relationship_id"]
     assert _patch_rel(authed_client, tree_a, rel_id, divorced=False, divorce_year=1990).status_code == 400
 
 
-def test_divorced_rejected_on_parent_of(authed_client, tree_ids):
+def test_divorced_rejected_on_parent_of_edit(authed_client, tree_ids):
     tree_a, _ = tree_ids
     a = _add_person(authed_client, tree_a, "A")
     b = _add_person(authed_client, tree_a, "B")
 
-    for extra in ({"divorced": True}, {"divorce_year": 1990}):
-        r = authed_client.post(
-            f"/api/trees/{tree_a}/relationships",
-            json={"person_a_id": a, "person_b_id": b, "type": "PARENT_OF", **extra},
-        )
-        assert r.status_code == 400
+    # Rejecting it on create is a unit test (tests/unit/test_api_validation.py).
     rel_id = authed_client.post(
         f"/api/trees/{tree_a}/relationships",
         json={"person_a_id": a, "person_b_id": b, "type": "PARENT_OF"},
@@ -652,15 +600,6 @@ def test_gender_is_optional_and_round_trips(authed_client, tree_ids):
     assert r.json()["birth_year"] == 1990
 
 
-def test_invalid_gender_rejected(authed_client, tree_ids):
-    tree_a, _ = tree_ids
-    r = authed_client.post(f"/api/trees/{tree_a}/people", json={"name": "X", "gender": "robot"})
-    assert r.status_code == 422
-    pid = _add_person(authed_client, tree_a, "Y")
-    r = authed_client.patch(f"/api/trees/{tree_a}/people/{pid}", json={"gender": "Male"})
-    assert r.status_code == 422  # exact lowercase values only
-
-
 # --- Legacy relationships without an id ----------------------------------
 
 def test_relationships_without_id_get_one_and_relatives_works(authed_client, tree_ids):
@@ -687,20 +626,6 @@ def test_relationships_without_id_get_one_and_relatives_works(authed_client, tre
 
 
 # --- Tree ownership & access (Task 1.11) --------------------------------
-
-def test_tree_routes_require_login(client):
-    """No token -> 401 on every tree-scoped route, whether or not the tree exists."""
-    assert client.get("/api/trees").status_code == 401
-    assert client.post("/api/trees", json={"name": "x"}).status_code == 401
-    assert client.get("/api/trees/anything").status_code == 401
-    assert client.get("/api/trees/anything/people").status_code == 401
-    assert client.post("/api/trees/anything/people", json={"name": "x"}).status_code == 401
-    assert client.get("/api/trees/anything/graph").status_code == 401
-    assert client.post(
-        "/api/trees/anything/relationships",
-        json={"person_a_id": "a", "person_b_id": "b", "type": "PARENT_OF"},
-    ).status_code == 401
-
 
 def test_create_tree_saves_logged_in_user_as_owner(authed_client):
     me = authed_client.get("/api/me").json()
@@ -755,6 +680,36 @@ def test_other_users_tree_contents_return_403(make_authed_client):
             f"/api/trees/{tree_a}/relationships",
             json={"person_a_id": person_id, "person_b_id": person_id, "type": "PARENT_OF"},
         ).status_code == 403
+    finally:
+        user_a.delete(f"/api/trees/{tree_a}")
+
+
+def test_other_users_people_and_relationships_cannot_be_changed(make_authed_client):
+    """Editing, deleting and reading relatives of someone else's people, and
+    editing or deleting their relationships, are blocked, and A's data is
+    left exactly as it was."""
+    user_a = make_authed_client()
+    user_b = make_authed_client()
+    tree_a = user_a.post("/api/trees", json={"name": "A's tree"}).json()["id"]
+    people = f"/api/trees/{tree_a}/people"
+    anna = user_a.post(people, json={"name": "Anna"}).json()["id"]
+    ben = user_a.post(people, json={"name": "Ben"}).json()["id"]
+    rel_id = user_a.post(
+        f"/api/trees/{tree_a}/relationships",
+        json={"person_a_id": anna, "person_b_id": ben, "type": "MARRIED_TO", "marriage_year": 1990},
+    ).json()["relationship_id"]
+    relationship = f"/api/trees/{tree_a}/relationships/{rel_id}"
+    try:
+        assert user_b.patch(f"{people}/{anna}", json={"name": "Hijacked"}).status_code == 403
+        assert user_b.delete(f"{people}/{anna}").status_code == 403
+        assert user_b.get(f"{people}/{anna}/relatives").status_code == 403
+        assert user_b.patch(relationship, json={"marriage_year": 2000}).status_code == 403
+        assert user_b.delete(relationship).status_code == 403
+
+        # untouched by B's attempts
+        assert user_a.get(f"{people}/{anna}").json()["name"] == "Anna"
+        spouses = user_a.get(f"{people}/{anna}/relatives").json()["spouses"]
+        assert [(s["id"], s["marriage_year"]) for s in spouses] == [(ben, 1990)]
     finally:
         user_a.delete(f"/api/trees/{tree_a}")
 

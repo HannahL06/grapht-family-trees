@@ -15,7 +15,7 @@ def get_driver() -> Driver:
         }
         missing = [name for name, value in settings.items() if not value]
         if missing:
-            raise RuntimeError(f"Missing Neo4j settings in .env: {', '.join(missing)}")
+            raise RuntimeError(f"Missing Neo4j settings (set them in backend/.env): {', '.join(missing)}")
         _driver = GraphDatabase.driver(
             config.NEO4J_URI, auth=(config.NEO4J_USERNAME, config.NEO4J_PASSWORD)
         )
