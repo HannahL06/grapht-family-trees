@@ -1,5 +1,8 @@
-"""Login checks that need no database: missing, broken or wrong-type tokens.
+"""Login checks that need no database: missing, broken or wrong-type tokens,
+and registration input that is rejected before any query runs.
 """
+
+import pytest
 
 from app.core.security import create_access_token, create_refresh_token
 
@@ -29,3 +32,16 @@ def test_refresh_with_access_token_rejected(client):
 
 def test_logout_returns_200(client):
     assert client.post("/api/auth/logout").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "email",
+    ["not-an-email", "", "no-domain@", "@no-name.com", "two words@example.com", "a@b", "a@@example.com"],
+)
+def test_register_rejects_malformed_email(client, email):
+    r = client.post(
+        "/api/auth/register",
+        json={"name": "Someone", "email": email, "password": "correct-horse-battery-staple"},
+    )
+    assert r.status_code == 422
+    assert "email" in r.text

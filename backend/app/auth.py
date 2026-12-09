@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import jwt
 from fastapi import APIRouter, Depends, HTTPException
 from neo4j.exceptions import ConstraintError
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 
 from app.core.db import read_query, run_query
 from app.core.dependencies import get_current_user
@@ -21,7 +21,7 @@ router = APIRouter()
 
 class UserCreate(BaseModel):
     name: str
-    email: str  # TODO: see Task 1.9.x — switch to pydantic.EmailStr for real validation
+    email: EmailStr  # a malformed address is rejected with 422 before it reaches the database
     password: str
 
 
