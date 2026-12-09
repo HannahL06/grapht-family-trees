@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
-from app.core.db import run_query
+from app.core.db import Run, run_query
 from app.core.dependencies import require_tree_access
 
 # Every route here is under /trees/{tree_id}/..., so the access check is
@@ -19,7 +19,9 @@ MAX_GENERATIONS = 22
 Ancestors = dict[str, dict[int, set[str]]]
 
 
-def get_ancestor_edges(person_id: str, tree_id: str) -> list[tuple[str, str, int]]:
+def get_ancestor_edges(
+    person_id: str, tree_id: str, run: Run = run_query
+) -> list[tuple[str, str, int]]:
     """Every PARENT_OF edge above a person, as (parent_id, child_id, distance),
     in one query. distance is how many generations above the person the
     parent is (their own parents are 1).
@@ -35,8 +37,11 @@ def get_ancestor_edges(person_id: str, tree_id: str) -> list[tuple[str, str, int
         `<-[:PARENT_OF*1..22]-` pattern would follow every route separately,
         and the number of routes grows exponentially (see design.md).
     Each path found ends in the edge that reached a new ancestor, so only its
-    last relationship is returned."""
-    rows = run_query(
+    last relationship is returned.
+
+    `run` is run_query by default; pass a transaction's run to do the climb
+    inside that transaction (relationships.py's parent-loop check does)."""
+    rows = run(
         "MATCH (start:Person {id: $person_id, tree_id: $tree_id}) "
         "CALL apoc.path.expandConfig(start, { "
         "  relationshipFilter: '<PARENT_OF', "
@@ -52,15 +57,24 @@ def get_ancestor_edges(person_id: str, tree_id: str) -> list[tuple[str, str, int
     return [(row["parent_id"], row["child_id"], row["distance"]) for row in rows]
 
 
-def get_ancestors(person_id: str, tree_id: str) -> Ancestors:
+def get_ancestors(person_id: str, tree_id: str, run: Run = run_query) -> Ancestors:
     """Find every ancestor of a person, including the person themself at
     distance 0, as {ancestor_id: {distance: set_of_child_ids}}.
 
     One database query (get_ancestor_edges) does the climb; this only sorts
-    its rows into the dict."""
+    its rows into the dict.
+
+    Safe on data with a parent loop (A is B's parent and B is A's), which
+    create_relationship refuses but older data could hold: the person is
+    never recorded as their own ancestor, and an edge is kept only if its
+    child was itself reached one generation lower, so nothing past the loop
+    is followed. (The climb is bounded by MAX_GENERATIONS either way.)"""
     ancestors: Ancestors = {person_id: {0: set()}}
 
-    for parent_id, child_id, distance in get_ancestor_edges(person_id, tree_id):
+    rows = sorted(get_ancestor_edges(person_id, tree_id, run), key=lambda row: row[2])
+    for parent_id, child_id, distance in rows:
+        if parent_id == person_id or distance - 1 not in ancestors.get(child_id, {}):
+            continue
         # First time we've seen this ancestor: give them an empty entry.
         if parent_id not in ancestors:
             ancestors[parent_id] = {}

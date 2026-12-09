@@ -96,7 +96,7 @@ def fake_db(monkeypatch):
     calls = []
 
     def ancestors_of(family, person):
-        def fake_get_ancestor_edges(person_id, tree_id):
+        def fake_get_ancestor_edges(person_id, tree_id, run=None):
             calls.append(person_id)
             return edges_like_apoc(family, person_id)
 
@@ -147,7 +147,7 @@ def test_rows_are_sorted_into_the_ancestors_dict(monkeypatch):
         ("Ada", "Cora", 3), ("Ada", "Dan", 3), ("Bob", "Bea", 3),
         ("Ada", "Bob", 4),
     ]
-    monkeypatch.setattr(relationship_analysis, "get_ancestor_edges", lambda person_id, tree_id: rows)
+    monkeypatch.setattr(relationship_analysis, "get_ancestor_edges", lambda person_id, tree_id, run=None: rows)
     assert relationship_analysis.get_ancestors("Uma", "test-tree") == {
         "Uma": {0: set()},
         "Eli": {1: {"Uma"}}, "Ivy": {1: {"Uma"}},
@@ -155,6 +155,21 @@ def test_rows_are_sorted_into_the_ancestors_dict(monkeypatch):
         "Bob": {3: {"Bea"}},
         "Ada": {3: {"Cora", "Dan"}, 4: {"Bob"}},
     }
+
+
+def test_ancestors_stop_on_a_parent_loop(fake_db):
+    """Looped data (A is B's parent and B is A's): the climb still stops,
+    B is never their own ancestor, and the loop isn't followed round again
+    (A once, at distance 1, not also at 3, 5, ...). Creating a loop is
+    refused (Task 3.9), but data made before that check could hold one."""
+    loop = {"B": ["A"], "A": ["B"]}
+    assert fake_db(loop, "B") == {"B": {0: set()}, "A": {1: {"B"}}}
+
+
+def test_ancestors_stop_on_a_longer_loop(fake_db):
+    # C's parent is B, B's is A, A's is C.
+    loop = {"C": ["B"], "B": ["A"], "A": ["C"]}
+    assert fake_db(loop, "C") == {"C": {0: set()}, "B": {1: {"C"}}, "A": {2: {"B"}}}
 
 
 # --- 3.2 find_common_ancestors ---------------------------------------------

@@ -6,10 +6,14 @@ from pydantic import BaseModel
 
 from app.core.db import Run, run_in_transaction, run_query
 from app.core.dependencies import require_tree_access
+from app.relationship_analysis import get_ancestors
 
 # Every route here is under /trees/{tree_id}/..., so the access check is
 # attached to the whole router: no route in this file can forget it.
 router = APIRouter(dependencies=[Depends(require_tree_access)])
+
+# Biological parents per person (see design.md, PARENT_OF).
+MAX_PARENTS = 2
 
 
 class RelationshipType(str, Enum):
@@ -99,6 +103,34 @@ def _create_locked(run: Run, tree_id: str, body: RelationshipCreate, sent: set[s
     divorce_year = None
 
     if body.type == RelationshipType.PARENT_OF:
+        # No parent loops: the new child must not already be the parent or
+        # one of the parent's ancestors, or they would become their own
+        # ancestor (A parent of B, then B parent of A; or longer loops).
+        # Reuses the ancestor climb, inside this transaction, behind the lock.
+        # A second route to the same ancestor (cousin marriage) is not a
+        # loop and stays allowed.
+        if body.person_b_id in get_ancestors(body.person_a_id, tree_id, run):
+            raise HTTPException(
+                status_code=400,
+                detail="That would make someone their own ancestor.",
+            )
+        # At most two parents: PARENT_OF is biological parentage only (step
+        # and adoptive parents will be their own relationship types). The
+        # parent being linked is left out of the count, so posting an
+        # existing link again still works. The child is locked above, so two
+        # requests adding different parents at once can't both get through.
+        [row] = run(
+            "MATCH (p:Person {tree_id: $tree_id})-[:PARENT_OF]->"
+            "(:Person {id: $b_id, tree_id: $tree_id}) "
+            "WHERE p.id <> $a_id "
+            "RETURN count(p) AS other_parents",
+            lock_params,
+        )
+        if row["other_parents"] >= MAX_PARENTS:
+            raise HTTPException(
+                status_code=400, detail=f"A person can have at most {MAX_PARENTS} parents."
+            )
+
         # MERGE on the exact directed pattern: creates it if new, or returns
         # the existing one if this exact edge already exists — either way,
         # calling this twice never produces two parallel edges.

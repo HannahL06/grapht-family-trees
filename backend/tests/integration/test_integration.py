@@ -771,3 +771,82 @@ def test_delete_tree_removes_its_people_and_relationships(authed_client):
         {"t": tree_id},
     )
     assert row == {"people": 0, "trees": 0}
+
+
+# --- Parent loops (Task 3.9) ----------------------------------------------
+# Nobody may become their own ancestor.
+
+def _parent(authed_client, tree_id, parent, child):
+    return authed_client.post(
+        f"/api/trees/{tree_id}/relationships",
+        json={"person_a_id": parent, "person_b_id": child, "type": "PARENT_OF"},
+    )
+
+
+def _parent_edges(tree_id):
+    [row] = run_query(
+        "MATCH (:Person {tree_id: $t})-[r:PARENT_OF]->(:Person {tree_id: $t}) RETURN count(r) AS c",
+        {"t": tree_id},
+    )
+    return row["c"]
+
+
+def test_parent_loop_of_two_rejected(authed_client, tree_ids):
+    tree_a, _ = tree_ids
+    a = _add_person(authed_client, tree_a, "A")
+    b = _add_person(authed_client, tree_a, "B")
+    assert _parent(authed_client, tree_a, a, b).status_code == 200
+
+    r = _parent(authed_client, tree_a, b, a)  # B would become A's parent
+    assert r.status_code == 400
+    assert _parent_edges(tree_a) == 1  # nothing was created
+
+
+def test_longer_parent_loop_rejected(authed_client, tree_ids):
+    tree_a, _ = tree_ids
+    a = _add_person(authed_client, tree_a, "A")
+    b = _add_person(authed_client, tree_a, "B")
+    c = _add_person(authed_client, tree_a, "C")
+    assert _parent(authed_client, tree_a, a, b).status_code == 200
+    assert _parent(authed_client, tree_a, b, c).status_code == 200
+
+    r = _parent(authed_client, tree_a, c, a)  # C would become their own great-grandparent
+    assert r.status_code == 400
+    assert _parent_edges(tree_a) == 2
+
+
+def test_grandparent_and_cousin_marriage_links_still_allowed(authed_client, tree_ids):
+    """Not loops: a second route to the same ancestor (pedigree collapse)
+    is normal in intermarried families and must stay allowed."""
+    tree_a, _ = tree_ids
+    ada = _add_person(authed_client, tree_a, "Ada")
+    cora = _add_person(authed_client, tree_a, "Cora")
+    dan = _add_person(authed_client, tree_a, "Dan")
+    eli = _add_person(authed_client, tree_a, "Eli")
+    ivy = _add_person(authed_client, tree_a, "Ivy")
+    uma = _add_person(authed_client, tree_a, "Uma")
+    for parent, child in [(ada, cora), (ada, dan), (cora, eli), (dan, ivy), (eli, uma), (ivy, uma)]:
+        assert _parent(authed_client, tree_a, parent, child).status_code == 200
+    assert _parent_edges(tree_a) == 6
+
+
+# --- At most two parents ----------------------------------------------------
+# PARENT_OF is biological parentage only; step and adoptive parents will be
+# separate relationship types, so two is the limit here.
+
+def test_third_parent_rejected(authed_client, tree_ids):
+    tree_a, _ = tree_ids
+    child = _add_person(authed_client, tree_a, "Child")
+    mum = _add_person(authed_client, tree_a, "Mum")
+    dad = _add_person(authed_client, tree_a, "Dad")
+    other = _add_person(authed_client, tree_a, "Other")
+    assert _parent(authed_client, tree_a, mum, child).status_code == 200
+    assert _parent(authed_client, tree_a, dad, child).status_code == 200
+
+    r = _parent(authed_client, tree_a, other, child)
+    assert r.status_code == 400
+    assert _parent_edges(tree_a) == 2
+
+    # Posting an existing parent link again is still fine (it's the same edge).
+    assert _parent(authed_client, tree_a, mum, child).status_code == 200
+    assert _parent_edges(tree_a) == 2
