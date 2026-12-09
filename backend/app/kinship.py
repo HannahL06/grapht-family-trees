@@ -209,3 +209,38 @@ def specific_label(label: str, person: dict) -> str:
         return label
     male, female = LABELS[word]
     return prefix + dash + (male if gender == "male" else female)
+
+
+def merge_couples(paths: list[dict], married: set[frozenset[str]]) -> list[dict]:
+    """Merge paths through two married ancestors into one path through the
+    couple: two grandparents who are married are one connection, not two.
+
+    `paths` are dicts with ancestor_id, depth_a, depth_b, route_count and edges
+    (a list of [parent, child]); `married` holds frozenset({id, id}) pairs. Two
+    paths merge when they have the same depth_a and depth_b and their
+    ancestors are married to each other. The merged path keeps the first
+    one's position, lists both ancestors in `ancestor_ids`, takes the larger
+    route_count (the routes through each spouse are the same connection, so
+    adding them would overcount) and the union of the edges. Every path gets
+    `ancestor_ids`, a list of one or two ids. Each path merges at most once.
+    """
+    merged: list[dict] = []
+    used: set[int] = set()
+    for i, path in enumerate(paths):
+        if i in used:
+            continue
+        path = {**path, "ancestor_ids": [path["ancestor_id"]]}
+        for j in range(i + 1, len(paths)):
+            other = paths[j]
+            if (
+                j not in used
+                and (other["depth_a"], other["depth_b"]) == (path["depth_a"], path["depth_b"])
+                and frozenset((path["ancestor_id"], other["ancestor_id"])) in married
+            ):
+                used.add(j)
+                path["ancestor_ids"].append(other["ancestor_id"])
+                path["route_count"] = max(path["route_count"], other["route_count"])
+                path["edges"] = sorted(map(list, {tuple(e) for e in path["edges"]} | {tuple(e) for e in other["edges"]}))
+                break
+        merged.append(path)
+    return merged

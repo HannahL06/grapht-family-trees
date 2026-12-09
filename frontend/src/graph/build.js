@@ -84,17 +84,19 @@ const PATH_EDGE_SIZE = 4
  * Parent edges are solid. Marriages are dashed (the plain layer is hidden,
  * the dashed layer shown); a divorced marriage is also faded.
  *
- * `path` (optional) is one relationship path from the API: {ancestor_id,
+ * `path` (optional) is one relationship path from the API: {ancestors: [{id}],
  * edges: [[parent_id, child_id], ...]}. Its edges are drawn thick in the
- * accent color, its common ancestor gets an ink outline and a bigger circle,
+ * accent color, its common ancestor (both, for a couple) gets an ink outline
+ * and a bigger circle,
  * and everyone and everything else is faded.
  */
 export function applyTheme(graph, tokens, path = null) {
   const pathEdges = new Set((path?.edges ?? []).map(([parent, child]) => `${parent}>${child}`))
   const pathNodes = new Set((path?.edges ?? []).flat())
+  const ancestorIds = new Set((path?.ancestors ?? []).map((a) => a.id))
   graph.forEachNode((id, a) => {
     const b = a.shade === 'b'
-    const isAncestor = Boolean(path) && id === path.ancestor_id
+    const isAncestor = ancestorIds.has(id)
     graph.mergeNodeAttributes(id, {
       color: b ? tokens.nodeB : tokens.nodeA,
       borderColor: isAncestor ? tokens.ink : b ? tokens.lineB : tokens.lineA, // the darker outline
