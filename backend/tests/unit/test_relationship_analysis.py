@@ -1,13 +1,14 @@
 """Relationship calculator tests (Tasks 3.1-3.4), written test-first.
 
-No database: get_ancestors runs against a fake get_ancestor_edges built from
+The pure functions live in app/kinship.py; get_ancestors (the database
+climb) is in app/relationship_analysis.py. No database: get_ancestors runs against a fake get_ancestor_edges built from
 a plain {child: [parents]} dict, so the 3.2/3.3 functions get real ancestor
 dicts without touching Neo4j. The climb itself is an APOC query, so its
 behaviour (depth limit, pedigree collapse, edge direction) is tested against
 a real database in tests/integration/test_relationship_analysis_integration.py.
-The 3.4 endpoint tests are in tests/integration/test_relationship_path.py.
+The 3.4 endpoint tests are in tests/integration/test_relationship_path_integration.py.
 
-Functions are looked up on the module (`relationship_analysis.find_common_ancestors`)
+Functions are looked up on their module (`kinship.find_common_ancestors`)
 rather than imported by name, so a not-yet-written function fails only its
 own tests instead of the whole file.
 
@@ -17,11 +18,11 @@ is "parent" because B is one generation above A (B is A's parent).
 
 import pytest
 
-from app import relationship_analysis
+from app import kinship, relationship_analysis
 
 # --- Test families -------------------------------------------------------
 
-# Mirrors the sample-fam seed: Ada & Bram's children Cora, Dan, Faye; Eli and
+# A small family with a cousin marriage: Ada & Bram's children Cora, Dan, Faye; Eli and
 # Ivy are first cousins who marry and have Uma.
 SEED = {
     "Cora": ["Ada", "Bram"], "Dan": ["Ada", "Bram"], "Faye": ["Ada", "Bram"],
@@ -176,20 +177,20 @@ def test_ancestors_stop_on_a_longer_loop(fake_db):
 
 def test_same_person_has_no_common_ancestors(fake_db):
     uma = fake_db(SEED, "Uma")
-    assert relationship_analysis.find_common_ancestors(uma, uma) == []
+    assert kinship.find_common_ancestors(uma, uma) == []
 
 
 def test_unrelated_people_have_no_common_ancestors(fake_db):
     uma, jon = fake_db(SEED, "Uma"), fake_db(SEED, "Jon")
-    assert relationship_analysis.find_common_ancestors(uma, jon) == []
+    assert kinship.find_common_ancestors(uma, jon) == []
 
 
 def test_child_vs_parent_is_direct_line_only(fake_db):
     # Must not also return Ada/Bram at (2, 1) as an uncle path: Eli reaches
     # them only through Cora herself, so the routes never split there.
     eli, cora = fake_db(SEED, "Eli"), fake_db(SEED, "Cora")
-    assert pairs(relationship_analysis.find_common_ancestors(eli, cora)) == {("Cora", 1, 0)}
-    assert pairs(relationship_analysis.find_common_ancestors(cora, eli)) == {("Cora", 0, 1)}
+    assert pairs(kinship.find_common_ancestors(eli, cora)) == {("Cora", 1, 0)}
+    assert pairs(kinship.find_common_ancestors(cora, eli)) == {("Cora", 0, 1)}
 
 
 def test_parent_in_a_cousin_marriage_is_also_a_cousin(fake_db):
@@ -198,10 +199,10 @@ def test_parent_in_a_cousin_marriage_is_also_a_cousin(fake_db):
     # goes down through Dan, Eli's through Cora). Cora/Hank add nothing:
     # Uma reaches them only through Eli.
     uma, eli = fake_db(SEED, "Uma"), fake_db(SEED, "Eli")
-    assert pairs(relationship_analysis.find_common_ancestors(uma, eli)) == {
+    assert pairs(kinship.find_common_ancestors(uma, eli)) == {
         ("Eli", 1, 0), ("Ada", 3, 2), ("Bram", 3, 2),
     }
-    assert pairs(relationship_analysis.find_common_ancestors(eli, uma)) == {
+    assert pairs(kinship.find_common_ancestors(eli, uma)) == {
         ("Eli", 0, 1), ("Ada", 2, 3), ("Bram", 2, 3),
     }
 
@@ -210,40 +211,40 @@ def test_grandparent_in_a_cousin_marriage_is_also_a_great_aunt(fake_db):
     # Cora is Uma's grandmother through Eli, and her great-aunt through Ivy
     # (Ivy's father Dan is Cora's brother): Ada and Bram at (3, 1).
     uma, cora = fake_db(SEED, "Uma"), fake_db(SEED, "Cora")
-    assert pairs(relationship_analysis.find_common_ancestors(uma, cora)) == {
+    assert pairs(kinship.find_common_ancestors(uma, cora)) == {
         ("Cora", 2, 0), ("Ada", 3, 1), ("Bram", 3, 1),
     }
 
 
 def test_great_grandchild_vs_great_grandparent(fake_db):
     uma, ada = fake_db(SEED, "Uma"), fake_db(SEED, "Ada")
-    assert pairs(relationship_analysis.find_common_ancestors(uma, ada)) == {("Ada", 3, 0)}
+    assert pairs(kinship.find_common_ancestors(uma, ada)) == {("Ada", 3, 0)}
 
 
 def test_siblings_share_parents_only(fake_db):
     # Ada & Bram are also common ancestors of Eli and Mia, but only through
     # Cora, so they must not show up as an extra "1st cousin" path.
     eli, mia = fake_db(SEED, "Eli"), fake_db(SEED, "Mia")
-    assert pairs(relationship_analysis.find_common_ancestors(eli, mia)) == {
+    assert pairs(kinship.find_common_ancestors(eli, mia)) == {
         ("Cora", 1, 1), ("Hank", 1, 1),
     }
 
 
 def test_half_siblings_share_one_parent(fake_db):
     h1, h2 = fake_db(HALF_SIBLINGS, "H1"), fake_db(HALF_SIBLINGS, "H2")
-    assert pairs(relationship_analysis.find_common_ancestors(h1, h2)) == {("Mom", 1, 1)}
+    assert pairs(kinship.find_common_ancestors(h1, h2)) == {("Mom", 1, 1)}
 
 
 def test_first_cousins_share_grandparents(fake_db):
     eli, ivy = fake_db(SEED, "Eli"), fake_db(SEED, "Ivy")
-    assert pairs(relationship_analysis.find_common_ancestors(eli, ivy)) == {
+    assert pairs(kinship.find_common_ancestors(eli, ivy)) == {
         ("Ada", 2, 2), ("Bram", 2, 2),
     }
 
 
 def test_double_first_cousins_share_four_grandparents(fake_db):
     x, y = fake_db(DOUBLE_COUSINS, "X"), fake_db(DOUBLE_COUSINS, "Y")
-    assert pairs(relationship_analysis.find_common_ancestors(x, y)) == {
+    assert pairs(kinship.find_common_ancestors(x, y)) == {
         ("G1m", 2, 2), ("G1f", 2, 2), ("G2m", 2, 2), ("G2f", 2, 2),
     }
 
@@ -253,7 +254,7 @@ def test_cousin_marriage_child_is_related_to_aunt_two_ways(fake_db):
     # removed through Ivy (via Ada & Bram). The Ada/Bram route through Eli
     # passes Cora, a closer common ancestor, so it doesn't count separately.
     uma, mia = fake_db(SEED, "Uma"), fake_db(SEED, "Mia")
-    assert pairs(relationship_analysis.find_common_ancestors(uma, mia)) == {
+    assert pairs(kinship.find_common_ancestors(uma, mia)) == {
         ("Cora", 2, 1), ("Hank", 2, 1),
         ("Ada", 3, 2), ("Bram", 3, 2),
     }
@@ -263,7 +264,7 @@ def test_ancestor_at_two_distances_counts_only_independent_routes(fake_db):
     # G reaches K at 3 (via C1) and 4 (via C2). The distance-4 route runs
     # through C2, who is already a closer common ancestor with F2.
     k, f2 = fake_db(CROSS_GENERATION, "K"), fake_db(CROSS_GENERATION, "F2")
-    assert pairs(relationship_analysis.find_common_ancestors(k, f2)) == {
+    assert pairs(kinship.find_common_ancestors(k, f2)) == {
         ("C2", 3, 1),  # F2 is K's great-aunt/uncle
         ("G", 3, 2),   # and K's 1st cousin once removed, via C1
     }
@@ -273,22 +274,22 @@ def test_ancestor_at_two_distances_counts_only_independent_routes(fake_db):
 
 def test_trace_route_to_self_is_empty(fake_db):
     uma = fake_db(SEED, "Uma")
-    assert relationship_analysis.trace_route(uma, "Uma", 0) == (set(), 1)
+    assert kinship.trace_route(uma, "Uma", 0) == (set(), 1)
 
 
 def test_trace_route_single_chain(fake_db):
     eli = fake_db(SEED, "Eli")
-    assert relationship_analysis.trace_route(eli, "Ada", 2) == ({("Ada", "Cora"), ("Cora", "Eli")}, 1)
+    assert kinship.trace_route(eli, "Ada", 2) == ({("Ada", "Cora"), ("Cora", "Eli")}, 1)
 
 
 def test_trace_route_parent(fake_db):
     uma = fake_db(SEED, "Uma")
-    assert relationship_analysis.trace_route(uma, "Eli", 1) == ({("Eli", "Uma")}, 1)
+    assert kinship.trace_route(uma, "Eli", 1) == ({("Eli", "Uma")}, 1)
 
 
 def test_trace_route_through_pedigree_collapse(fake_db):
     uma = fake_db(SEED, "Uma")
-    edges, route_count = relationship_analysis.trace_route(uma, "Ada", 3)
+    edges, route_count = kinship.trace_route(uma, "Ada", 3)
     assert edges == {
         ("Ada", "Cora"), ("Cora", "Eli"), ("Eli", "Uma"),
         ("Ada", "Dan"), ("Dan", "Ivy"), ("Ivy", "Uma"),
@@ -298,10 +299,10 @@ def test_trace_route_through_pedigree_collapse(fake_db):
 
 def test_trace_route_follows_only_the_requested_distance(fake_db):
     k = fake_db(CROSS_GENERATION, "K")
-    assert relationship_analysis.trace_route(k, "G", 3) == (
+    assert kinship.trace_route(k, "G", 3) == (
         {("G", "C1"), ("C1", "D1"), ("D1", "K")}, 1,
     )
-    assert relationship_analysis.trace_route(k, "G", 4) == (
+    assert kinship.trace_route(k, "G", 4) == (
         {("G", "C2"), ("C2", "D2"), ("D2", "E2"), ("E2", "K")}, 1,
     )
 
@@ -309,7 +310,7 @@ def test_trace_route_follows_only_the_requested_distance(fake_db):
 def test_trace_route_counts_without_listing_routes(fake_db):
     # ~1 million routes: only fast if routes are counted, not enumerated.
     bottom = fake_db(ladder(20), "bottom")
-    edges, route_count = relationship_analysis.trace_route(bottom, "x0", 21)
+    edges, route_count = kinship.trace_route(bottom, "x0", 21)
     assert route_count == 2 ** 20
     # x0 -> x1, y1 (2) + four edges between each later pair of generations,
     # 1->2 ... 19->20 (19 * 4) + x20, y20 -> bottom (2). y0's own edges are
@@ -322,7 +323,7 @@ def test_trace_route_first_steps_picks_one_path(fake_db):
     # the first step to Dan highlights only the route through Ivy, which is
     # how the Uma/Mia "1st cousin once removed" path is drawn.
     uma = fake_db(SEED, "Uma")
-    assert relationship_analysis.trace_route(uma, "Ada", 3, first_steps={"Dan"}) == (
+    assert kinship.trace_route(uma, "Ada", 3, first_steps={"Dan"}) == (
         {("Ada", "Dan"), ("Dan", "Ivy"), ("Ivy", "Uma")}, 1,
     )
 
@@ -331,7 +332,7 @@ def test_common_ancestor_results_say_which_children_start_each_route(fake_db):
     # For Uma vs Mia through Ada, only Uma's route through Dan splits from
     # Mia's route through Cora; Uma's route through Cora is the aunt path.
     uma, mia = fake_db(SEED, "Uma"), fake_db(SEED, "Mia")
-    ada = next(r for r in relationship_analysis.find_common_ancestors(uma, mia) if r["ancestor_id"] == "Ada")
+    ada = next(r for r in kinship.find_common_ancestors(uma, mia) if r["ancestor_id"] == "Ada")
     assert ada["via_a"] == {"Dan"}
     assert ada["via_b"] == {"Cora"}
 
@@ -376,12 +377,12 @@ def test_common_ancestor_results_say_which_children_start_each_route(fake_db):
     ],
 )
 def test_classify_relationship(depth_a, depth_b, label):
-    assert relationship_analysis.classify_relationship(depth_a, depth_b) == label
+    assert kinship.classify_relationship(depth_a, depth_b) == label
 
 
 def test_classify_same_person_is_an_error():
     with pytest.raises(ValueError):
-        relationship_analysis.classify_relationship(0, 0)
+        kinship.classify_relationship(0, 0)
 
 
 # --- 3.3 specific_label: gendered labels from the person's stored gender ----
@@ -409,7 +410,7 @@ def test_classify_same_person_is_an_error():
     ],
 )
 def test_specific_label_uses_gender(label, gender, expected):
-    assert relationship_analysis.specific_label(label, {"gender": gender}) == expected
+    assert kinship.specific_label(label, {"gender": gender}) == expected
 
 
 @pytest.mark.parametrize(
@@ -421,5 +422,5 @@ def test_specific_label_uses_gender(label, gender, expected):
     ],
 )
 def test_specific_label_falls_back_to_neutral(person):
-    assert relationship_analysis.specific_label("parent", person) == "parent"
-    assert relationship_analysis.specific_label("great-aunt/uncle", person) == "great-aunt/uncle"
+    assert kinship.specific_label("parent", person) == "parent"
+    assert kinship.specific_label("great-aunt/uncle", person) == "great-aunt/uncle"

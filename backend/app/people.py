@@ -60,6 +60,34 @@ class PersonResponse(BaseModel):
     notes: str | None = None
 
 
+# Every stored field of a person, as PersonResponse expects them.
+PERSON_FIELDS = (
+    "p.id AS id, p.tree_id AS tree_id, p.name AS name, p.gender AS gender, "
+    "p.birth_year AS birth_year, p.death_year AS death_year, "
+    "p.birth_place AS birth_place, p.notes AS notes"
+)
+
+
+def fetch_people(tree_id: str, person_ids: list[str]) -> dict[str, dict]:
+    """The given people, {id: person}, in one query; 404 unless every one of
+    them is in this tree. Matching on tree_id is what stops a person id from
+    another tree being used through this one (see design.md, Tree isolation).
+    The one place routes check "these people are in this tree"."""
+    rows = read_query(
+        f"MATCH (p:Person {{tree_id: $tree_id}}) WHERE p.id IN $ids RETURN {PERSON_FIELDS}",
+        {"tree_id": tree_id, "ids": list(person_ids)},
+    )
+    people = {row["id"]: row for row in rows}
+    if any(person_id not in people for person_id in person_ids):
+        raise HTTPException(status_code=404, detail="Person not found")
+    return people
+
+
+def fetch_person(tree_id: str, person_id: str) -> dict:
+    """One person in this tree; 404 if missing or in another tree."""
+    return fetch_people(tree_id, [person_id])[person_id]
+
+
 @router.post("/trees/{tree_id}/people", response_model=PersonResponse)
 def create_person_in_tree(tree_id: str, body: PersonCreate):
     person = {
@@ -120,6 +148,8 @@ class SpouseRef(RelativeRef):
 
 
 class RelativesResponse(BaseModel):
+    # The person themself too, so a page needs one call, not two.
+    person: PersonResponse
     parents: list[RelativeRef]
     spouses: list[SpouseRef]
     children: list[RelativeRef]
@@ -127,7 +157,7 @@ class RelativesResponse(BaseModel):
 
 @router.get("/trees/{tree_id}/people/{person_id}/relatives", response_model=RelativesResponse)
 def get_relatives(tree_id: str, person_id: str):
-    get_person_in_tree(tree_id, person_id)  # raises 404 if missing / other tree
+    person = fetch_person(tree_id, person_id)  # 404 if missing / other tree
     params = {"person_id": person_id, "tree_id": tree_id}
     parents = read_query(
         "MATCH (x:Person {tree_id: $tree_id})-[:PARENT_OF]->(:Person {id: $person_id, tree_id: $tree_id}) "
@@ -146,26 +176,17 @@ def get_relatives(tree_id: str, person_id: str):
         "r.id AS relationship_id ORDER BY x.name",
         params,
     )
-    return {"parents": parents, "spouses": spouses, "children": children}
+    return {"person": person, "parents": parents, "spouses": spouses, "children": children}
 
 
 @router.get("/trees/{tree_id}/people/{person_id}", response_model=PersonResponse)
 def get_person_in_tree(tree_id: str, person_id: str):
-    rows = read_query(
-        "MATCH (p:Person {id: $person_id, tree_id: $tree_id}) "
-        "RETURN p.id AS id, p.tree_id AS tree_id, p.name AS name, p.gender AS gender, "
-        "p.birth_year AS birth_year, p.death_year AS death_year, "
-        "p.birth_place AS birth_place, p.notes AS notes",
-        {"person_id": person_id, "tree_id": tree_id},
-    )
-    if not rows:
-        raise HTTPException(status_code=404, detail="Person not found")
-    return rows[0]
+    return fetch_person(tree_id, person_id)
 
 
 @router.patch("/trees/{tree_id}/people/{person_id}", response_model=PersonResponse)
 def update_person_in_tree(tree_id: str, person_id: str, body: PersonUpdate):
-    existing = get_person_in_tree(tree_id, person_id)  # raises 404 if missing
+    existing = fetch_person(tree_id, person_id)  # 404 if missing
     updates = body.model_dump(exclude_unset=True)
     if updates:
         # NOT a Cypher injection risk, despite the f-string: `updates.keys()`
@@ -183,7 +204,7 @@ def update_person_in_tree(tree_id: str, person_id: str, body: PersonUpdate):
 
 @router.delete("/trees/{tree_id}/people/{person_id}", status_code=204)
 def delete_person_in_tree(tree_id: str, person_id: str):
-    get_person_in_tree(tree_id, person_id)  # raises 404 if missing
+    fetch_person(tree_id, person_id)  # 404 if missing
     run_query(
         "MATCH (p:Person {id: $person_id, tree_id: $tree_id}) DETACH DELETE p",
         {"person_id": person_id, "tree_id": tree_id},

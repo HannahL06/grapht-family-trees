@@ -1,6 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.core.db import read_query, run_in_transaction, run_query
@@ -80,3 +81,30 @@ def delete_tree(tree: dict = Depends(require_tree_access)):
         run("MATCH (t:Tree {id: $tree_id}) DETACH DELETE t", params)
 
     run_in_transaction(delete_all)
+
+
+@router.get("/trees/{tree_id}/graph")
+def get_graph(tree: dict = Depends(require_tree_access)):
+    """Fetch all people and PARENT_OF/MARRIED_TO edges in a tree, shaped
+    for the graph renderer (Task 2.7). Each edge carries `divorced` (always
+    false for PARENT_OF), `marriage_year` and `divorce_year`.
+
+    Built for large trees (10,000+ people): nodes and edges come back as two
+    lists in a single row (far less per-row overhead than 24,000 rows), and
+    the response is built with JSONResponse, which skips FastAPI's slow
+    per-item jsonable_encoder (~0.6 s per 10,000 people)."""
+    rows = read_query(
+        "CALL () { "
+        "  MATCH (p:Person {tree_id: $tree_id}) "
+        "  RETURN collect({id: p.id, name: p.name}) AS nodes "
+        "} "
+        "CALL () { "
+        "  MATCH (a:Person {tree_id: $tree_id})-[r]->(b:Person {tree_id: $tree_id}) "
+        "  RETURN collect({source: a.id, target: b.id, type: type(r), "
+        "    divorced: coalesce(r.divorced, false), marriage_year: r.marriage_year, "
+        "    divorce_year: r.divorce_year}) AS edges "
+        "} "
+        "RETURN nodes, edges",
+        {"tree_id": tree["id"]},
+    )
+    return JSONResponse({"nodes": rows[0]["nodes"], "edges": rows[0]["edges"]})

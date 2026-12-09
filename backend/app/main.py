@@ -9,7 +9,6 @@ from app.core.db import close_driver, read_query
 from app.core.db_schema import ensure_schema
 from app.relationship_analysis import router as analysis_router
 from app.auth import router as auth_router
-from app.demo.routes import router as demo_router
 from app.people import router as people_router
 from app.relationships import router as relationships_router
 from app.trees import router as trees_router
@@ -43,8 +42,6 @@ app.include_router(people_router, prefix=API_PREFIX)
 app.include_router(relationships_router, prefix=API_PREFIX)
 app.include_router(analysis_router, prefix=API_PREFIX)
 app.include_router(auth_router, prefix=API_PREFIX)
-# The demo page is a plain page, not a data route, so it stays at /demo.
-app.include_router(demo_router)
 
 
 logger = logging.getLogger(__name__)
