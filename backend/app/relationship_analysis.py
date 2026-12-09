@@ -102,8 +102,9 @@ def get_relationship_path(tree_id: str, person_a: str, person_b: str):
     """How person B is related to person A (Task 3.4). One result per
     common ancestor and pair of distances (find_common_ancestors), closest
     first, each with B's label (gendered from B's stored gender), how many
-    routes connect them through that ancestor, and the [parent_id, child_id]
-    edges to highlight in the graph.
+    generations the ancestor is above A and above B (depth_a, depth_b; 0 when
+    the ancestor is that person), how many routes connect them through that
+    ancestor, and the [parent_id, child_id] edges to highlight in the graph.
 
     Returns an object rather than a bare list so fields can be added later
     without breaking callers: {person_a, person_b, paths}. `paths` is empty
@@ -129,6 +130,8 @@ def get_relationship_path(tree_id: str, person_a: str, person_b: str):
             "ancestor_id": ancestor_id,
             "ancestor_name": names.get(ancestor_id),
             "label": specific_label(label, people[person_b]),
+            "depth_a": c["depth_a"],
+            "depth_b": c["depth_b"],
             "route_count": routes_a * routes_b,
             "edges": sorted([parent, child] for parent, child in edges_a | edges_b),
         })

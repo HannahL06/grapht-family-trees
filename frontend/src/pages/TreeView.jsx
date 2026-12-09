@@ -13,6 +13,7 @@ import { getTree } from '../api/trees'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
 import MemberCard from '../components/MemberCard'
 import MemberFormDialog from '../components/MemberFormDialog'
+import RelationshipPanel from '../components/RelationshipPanel'
 import TreeGraph from '../components/TreeGraph'
 import TreeToolbar from '../components/TreeToolbar'
 import { AppShell, PlusIcon } from '../components/ui'
@@ -31,6 +32,9 @@ export default function TreeView() {
   const [selectedId, setSelectedId] = useState(() => searchParams.get('selected'))
   const [detail, setDetail] = useState(null)
   const [version, setVersion] = useState(0) // bump to reload the tree and the selected person
+  const [calculatorOpen, setCalculatorOpen] = useState(false)
+  // the relationship path picked in the calculator, drawn highlighted in the tree
+  const [highlightedPath, setHighlightedPath] = useState(null)
   // Which dialog is open: null | {type:'add'} | {type:'edit'} | {type:'delete'}
   // | {type:'relative', kind:'parent'|'spouse'|'child'}
   const [dialog, setDialog] = useState(null)
@@ -132,6 +136,8 @@ export default function TreeView() {
       view={view}
       onViewChange={changeView}
       onPick={setSelectedId}
+      calculatorOpen={calculatorOpen}
+      onCalculatorToggle={() => setCalculatorOpen((open) => !open)}
     />
   )
 
@@ -140,7 +146,13 @@ export default function TreeView() {
       {/* Clicking a person selects them and pops their card up beside them;
           clicking empty canvas clears the selection (handled in TreeGraph). */}
       <main className="relative min-h-[300px] min-w-0 flex-[999_1_560px] overflow-hidden bg-canvas">
-        <TreeGraph data={graphData} view={view} selectedId={selectedId} onSelect={setSelectedId}>
+        <TreeGraph
+          data={graphData}
+          view={view}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          path={highlightedPath}
+        >
           {loaded && (
             <MemberCard
               person={loaded.person}
@@ -166,6 +178,17 @@ export default function TreeView() {
           </p>
         )}
       </main>
+
+      {/* The relationship calculator: path cards in a column beside the tree. */}
+      {calculatorOpen && (
+        <RelationshipPanel
+          treeId={treeId}
+          people={graphData?.nodes ?? []}
+          initialA={selectedId}
+          onHighlight={setHighlightedPath}
+          onClose={() => setCalculatorOpen(false)}
+        />
+      )}
 
       {dialog?.type === 'add' && (
         <MemberFormDialog

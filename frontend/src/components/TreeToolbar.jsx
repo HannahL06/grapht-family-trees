@@ -90,7 +90,15 @@ function PersonSearch({ people, onPick }) {
  * Graph/Tree switch and the relationship calculator. (Adding a member is the
  * floating + button on the canvas, not part of the top bar.)
  */
-export default function TreeToolbar({ people, treeName, view, onViewChange, onPick }) {
+export default function TreeToolbar({
+  people,
+  treeName,
+  view,
+  onViewChange,
+  onPick,
+  calculatorOpen,
+  onCalculatorToggle,
+}) {
   return (
     <>
       <span
@@ -110,12 +118,15 @@ export default function TreeToolbar({ people, treeName, view, onViewChange, onPi
           { value: 'tree', label: 'Tree' },
         ]}
       />
-      {/* Inert until Task 4.3 */}
       <button
         type="button"
-        aria-disabled="true"
-        title="Relationship calculator (coming soon)"
-        className="inline-flex size-9 cursor-default items-center justify-center gap-2 rounded-lg border border-rule text-sm font-medium text-muted xl:w-auto xl:px-3.5"
+        aria-pressed={calculatorOpen}
+        aria-label="Relationship calculator"
+        title="Relationship calculator"
+        onClick={onCalculatorToggle}
+        className={`inline-flex size-9 cursor-pointer items-center justify-center gap-2 rounded-lg border border-rule text-sm font-medium text-ink hover:bg-hover xl:w-auto xl:px-3.5 ${
+          calculatorOpen ? 'bg-chrome' : 'bg-transparent'
+        }`}
       >
         <RelationshipIcon size={16} strokeWidth={1.7} className="text-accent" />
         <span className="hidden xl:inline">Relationship calculator</span>

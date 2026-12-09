@@ -19,6 +19,7 @@ const ELBOW_PATH = pathStep({ orientation: 'vertical' })
 // the names of a very large tree.
 const LABEL_MIN_RADIUS = 18
 const SELECTED_GROWTH = 3 // a selected node is drawn this much bigger
+const ANCESTOR_GROWTH = 4 // so is the common ancestor of a highlighted relationship path
 
 // Circle size (radius, px): as big as fits, down to a dot for huge trees.
 const MAX_SIZE = 34
@@ -208,7 +209,7 @@ function tightenView(sigma, graph) {
  *  - data: { nodes, edges } from GET /trees/{id}/graph
  *  - view: 'graph' (force layout) | 'tree' (generations)
  */
-export default function TreeGraph({ data, view, selectedId, onSelect, children }) {
+export default function TreeGraph({ data, view, selectedId, onSelect, path = null, children }) {
   const containerRef = useRef(null)
   const cardRef = useRef(null)
   const ringRef = useRef(null)
@@ -220,10 +221,12 @@ export default function TreeGraph({ data, view, selectedId, onSelect, children }
   const viewRef = useRef({ size: MAX_SIZE, bbox: null }) // size and padding from the last fit
   const tokens = useTokens()
   const tokensRef = useRef(tokens)
+  const pathRef = useRef(path)
 
   // Keep the latest values where Sigma's long-lived callbacks can read them.
   useEffect(() => {
     tokensRef.current = tokens
+    pathRef.current = path
     onSelectRef.current = onSelect
   })
 
@@ -268,7 +271,9 @@ export default function TreeGraph({ data, view, selectedId, onSelect, children }
           DEFAULT_STYLES.nodes,
           {
             borderColor: { attribute: 'borderColor', defaultValue: CLEAR },
-            size: (a, s) => a.size + (s.isHighlighted ? SELECTED_GROWTH : s.isHovered ? 2 : 0),
+            size: (a, s) =>
+              a.size + (s.isHighlighted ? SELECTED_GROWTH : s.isHovered ? 2 : 0) + (a.isAncestor ? ANCESTOR_GROWTH : 0),
+            opacity: { attribute: 'opacity', defaultValue: 1 },
             // the name sits inside the circle, in a dark color that reads on both node fills
             labelPosition: 'over',
             labelColor: () => tokensNow().onNode,
@@ -340,7 +345,7 @@ export default function TreeGraph({ data, view, selectedId, onSelect, children }
         view === 'tree' && a.relation === 'PARENT_OF' ? ELBOW_PATH.name : LINE_PATH.name,
       ),
     )
-    applyTheme(graph, tokensRef.current)
+    applyTheme(graph, tokensRef.current, pathRef.current)
     sigma.setGraph(graph)
     // A graph of one person has a zero-size bounding box, which Sigma cannot map
     // to the screen: the node is drawn but cannot be clicked. Give it some room.
@@ -378,13 +383,13 @@ export default function TreeGraph({ data, view, selectedId, onSelect, children }
     return stop
   }, [data, view])
 
-  // Theme changed: repaint.
+  // Theme changed, or a relationship path was picked or cleared: repaint.
   useEffect(() => {
     const sigma = sigmaRef.current
     if (!sigma) return
-    applyTheme(sigma.getGraph(), tokens)
+    applyTheme(sigma.getGraph(), tokens, path)
     sigma.refresh()
-  }, [tokens])
+  }, [tokens, path])
 
   // The card's size changes when its content loads, so re-place it after every render.
   useEffect(() => {
