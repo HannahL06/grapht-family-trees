@@ -139,3 +139,13 @@ def test_endpoint_requires_login(family):
             params={"person_a": ids["Uma"], "person_b": ids["Eli"]},
         )
     assert resp.status_code == 401
+
+
+def test_endpoint_blocks_other_users(family, make_authed_client):
+    _, tree_id, ids = family
+    stranger = make_authed_client()
+    resp = stranger.get(
+        f"/api/trees/{tree_id}/relationship-path",
+        params={"person_a": ids["Uma"], "person_b": ids["Eli"]},
+    )
+    assert resp.status_code == 403

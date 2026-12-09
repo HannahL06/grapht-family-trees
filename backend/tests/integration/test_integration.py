@@ -684,6 +684,36 @@ def test_other_users_tree_contents_return_403(make_authed_client):
         user_a.delete(f"/api/trees/{tree_a}")
 
 
+def test_other_users_people_and_relationships_cannot_be_changed(make_authed_client):
+    """Editing, deleting and reading relatives of someone else's people, and
+    editing or deleting their relationships, are blocked, and A's data is
+    left exactly as it was."""
+    user_a = make_authed_client()
+    user_b = make_authed_client()
+    tree_a = user_a.post("/api/trees", json={"name": "A's tree"}).json()["id"]
+    people = f"/api/trees/{tree_a}/people"
+    anna = user_a.post(people, json={"name": "Anna"}).json()["id"]
+    ben = user_a.post(people, json={"name": "Ben"}).json()["id"]
+    rel_id = user_a.post(
+        f"/api/trees/{tree_a}/relationships",
+        json={"person_a_id": anna, "person_b_id": ben, "type": "MARRIED_TO", "marriage_year": 1990},
+    ).json()["relationship_id"]
+    relationship = f"/api/trees/{tree_a}/relationships/{rel_id}"
+    try:
+        assert user_b.patch(f"{people}/{anna}", json={"name": "Hijacked"}).status_code == 403
+        assert user_b.delete(f"{people}/{anna}").status_code == 403
+        assert user_b.get(f"{people}/{anna}/relatives").status_code == 403
+        assert user_b.patch(relationship, json={"marriage_year": 2000}).status_code == 403
+        assert user_b.delete(relationship).status_code == 403
+
+        # untouched by B's attempts
+        assert user_a.get(f"{people}/{anna}").json()["name"] == "Anna"
+        spouses = user_a.get(f"{people}/{anna}/relatives").json()["spouses"]
+        assert [(s["id"], s["marriage_year"]) for s in spouses] == [(ben, 1990)]
+    finally:
+        user_a.delete(f"/api/trees/{tree_a}")
+
+
 def test_missing_tree_returns_404_for_logged_in_user(authed_client):
     assert authed_client.get("/api/trees/does-not-exist").status_code == 404
     assert authed_client.get("/api/trees/does-not-exist/people").status_code == 404

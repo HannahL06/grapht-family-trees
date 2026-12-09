@@ -10,10 +10,10 @@ Hours are the real unit; week numbers are projections that slide with actual pac
 |---|---|---|---|---|
 | 1 Backend foundations | 1.1 (2) 1.2 (1) 1.3 (1) 1.4 (1.5) 1.5 (1) 1.6 (1.5) 1.7 (1.5) 1.8 (1.5) 1.9 (1.5) 1.10 (2) 1.11 (1.5) | 16 | 16 | 1–6 |
 | 2 Preliminary UI | 2.1 (1) 2.2 (1) 2.x (4) 2.y (2.5) 2.z (1) 2.3 (1.5) 2.4 (2) 2.5 (2) 2.6 (2.5) 2.7 (3.5) 2.8 (1.5) 2.9 (1.5) 2.10 (1.5) | 25.5 | 41.5 | 7–14 |
-| 3 Algorithm, access, security | 3.0 (2) 3.1 (1.5) 3.2 (2.5) 3.3 (1.5) 3.4 (1.5) 3.5 (1.5) 3.6 (2) 3.7 (2) 3.8 (2) 3.9 (1.5) 3.10 (3) | 21 | 62.5 | 15–21 |
-| 4 UI updates | 4.1 (done in 2.7) 4.3 (2) 4.4 (3) 4.5 (2) 4.6 (1.5) | 8.5 | 71 | 22–24 |
-| 5 Testing & deploy | 5.1 (1) 5.2 (1) 5.3 (0.5) 5.4 (2) 5.x (1.5) 5.5 (2) 5.6 (2.5) 5.7 (3) | 13.5 | ~84.5 | 25–28 |
-| 6 Buffer / write-up | 6.1 slipped work, 6.2 write-up support | 6–12 | ~90.5–96.5 | 29–32 |
+| 3 Algorithm, access, security | 3.0 (2) 3.1 (1.5) 3.1a (1.5) 3.2 (2.5) 3.3 (1.5) 3.4 (1.5) 3.5 (1.5) 3.6 (2) 3.7 (2) 3.8 (2) 3.9 (1.5) 3.10 (3) | 22.5 | 64 | 15–21 |
+| 4 UI updates | 4.1 (done in 2.7) 4.3 (2) 4.4 (3) 4.5 (2) 4.6 (1.5) | 8.5 | 72.5 | 22–24 |
+| 5 Testing & deploy | 5.1 (1) 5.2 (1) 5.3 (0.5) 5.4 (2) 5.x (1.5) 5.5 (2) 5.6 (2.5) 5.7 (3) | 13.5 | ~86 | 25–28 |
+| 6 Buffer / write-up | 6.1 slipped work, 6.2 write-up support | 6–12 | ~92–98 | 29–32 |
 
 **Not in the totals:** 6.3–6.9 are optional features (custom fields ~3, field templates 2–3, starter templates 1–2, bulk add 3–4, voice/AI tree 12–20, home person and invite by email not estimated; ~21–32+ hrs in all) and 6.10 is the backlog. They only happen with time left after Phase 6's buffer.
 
@@ -51,6 +51,8 @@ Add a row each session. Use it to recompute the projected finish at each checkpo
 | 2026-10-21 | 1.4 Seed script (20 people) | 1.5 | 0.5 | First version had a cousin-structure bug, caught and fixed; verified Eli/Ivy share grandparents |
 | 2026-12-07 | 3.1 Cypher BFS ancestor query | 1.5 | 1 | Ran the one-generation query by hand in Aura, then the generation-by-generation loop; output for Uma matches the seed (Ada `{3: {Cora, Dan}}`). Also records child ids for route highlighting. 7 unit tests pass; the real query gets an integration test in 3.4 |
 | 2026-12-07 | 3.2 Ancestor intersection and path finding | 2.5 | 0.75 | `find_common_ancestors` and `trace_route` written as pure functions; added the routes-must-split rule (so siblings aren't also cousins), `via_a`/`via_b`, and `trace_route`'s `first_steps`. All 3.1/3.2 unit tests pass. Renamed `analysis.py` to `relationship_analysis.py`. |
+| 2026-12-08 | 3.3 Relationship classification | 1.5 | 1.5 | `classify_relationship` with match/case; added gendered labels (`LABELS`, `specific_label`, using B's stored gender, neutral fallback). All classification tests pass. |
+| 2026-12-08 | 3.1a Single-query ancestor climb with APOC | 1.5 (added) | 1.5 | Checked APOC on Aura, ran the `expandConfig` climb by hand for Uma (matched 3.1). Replaced `get_parents` and the loop; climb tests moved to integration; APOC turned on in CI. Its 7 integration tests pass against the Docker test database (3.0). |
 
 ## Open
 - Hard deadline date: **TBD**. Not needed while scope is fixed, but it decides when cuts would become necessary.
