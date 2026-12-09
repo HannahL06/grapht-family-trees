@@ -3,7 +3,7 @@
 Integration tests: they call the real API and database. The family is built
 through the API in its own tree once for the whole file (sample-fam is not
 touched), then deleted. Unit tests for the functions behind the endpoint
-(Tasks 3.1-3.3) are in tests/unit/test_algorithm.py.
+(Tasks 3.1-3.3) are in tests/unit/test_relationship_analysis.py.
 
 Labels describe what person B is to person A: Uma vs. Eli gives "parent".
 """

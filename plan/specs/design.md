@@ -52,9 +52,9 @@ Neo4j has no fixed schema: labels, properties and relationship types exist by co
 
 ## Backend Layering
 
-Organized by feature, **one file per feature**: `auth.py`, `trees.py`, `access.py`, `people.py`, `relationships.py`, `analysis.py` — each holds its own Pydantic schemas, FastAPI routes, and Cypher together. No router/service/repository split: considered, then deliberately dropped as unnecessary ceremony for a solo project at this scale. Shared pieces live in `core/` (config, Neo4j driver, security, dependencies).
+Organized by feature, **one file per feature**: `auth.py`, `trees.py`, `access.py`, `people.py`, `relationships.py`, `relationship_analysis.py` — each holds its own Pydantic schemas, FastAPI routes, and Cypher together. No router/service/repository split: considered, then deliberately dropped as unnecessary ceremony for a solo project at this scale. Shared pieces live in `core/` (config, Neo4j driver, security, dependencies).
 - All Cypher is fully parameterized, with `tree_id` on every tree-scoped query.
-- The relationship-classification functions in `analysis.py` (`find_common_ancestors`, `classify_relationship`, `trace_route`) are written as plain functions with no database calls inside them, so they're still unit tested with plain dicts, even though they live in the same file as routes that do touch the database.
+- The relationship-classification functions in `relationship_analysis.py` (`find_common_ancestors`, `classify_relationship`, `trace_route`) are written as plain functions with no database calls inside them, so they're still unit tested with plain dicts, even though they live in the same file as routes that do touch the database.
 - Tree isolation and Cypher-injection audits mean reading these feature files — there's nowhere else Cypher could be. See `steering/structure.md` for the full layout.
 - If Phase 3's access-control logic ends up needing a shared place to live across many routes, reconsider pulling that specific logic into `core/dependencies.py` (already planned) rather than reintroducing a full layered split.
 
@@ -88,7 +88,7 @@ Every person belongs to exactly one tree, and no edge ever crosses trees. `tree_
 ### Approach: ancestor intersection
 1. **BFS upward** from each of the two target people via `PARENT_OF` edges (Cypher), bounded to 22 generations. Returns `{ancestor_id: {distance: set_of_child_ids}}` for each person: every distance at which each ancestor was reached, and for each distance, the children (one generation down) it was reached from. The person themself is `{0: set()}`.
 2. **Intersect** the two ancestor sets in Python — each match is a distinct common ancestor / relationship path.
-3. **Classify** each path from `(depth_a, depth_b)` using the cousin formula in Python.
+3. **Classify** each path from `(depth_a, depth_b)` using the cousin formula in Python, then make the label gender-specific from B's stored `gender` where known.
 4. **Trace** each path back down to both people (see Route tracing below).
 5. **Return** one result per common ancestor and distance pair: the full label, the number of routes, and the parent→child edges on those routes, so the UI can highlight them.
 
@@ -102,6 +102,10 @@ The BFS must include the person themself at distance 0 (`*0..22`, not `*1..22`).
 - `depth_a=2, depth_b=1` (or reverse) → aunt/uncle / niece/nephew
 - `depth_a=n, depth_b=n` where n≥2 → nth cousin (degree = n-1)
 - `depth_a=n, depth_b=m` where n≠m and both≥2 → cousin with removal (degree = min(n,m)-1, removed = |n-m|)
+
+The label says what B is to A, e.g. (1, 0) → "parent". Further generations add "great-" ("great-grandparent", then "2nd great-grandparent"), and the same goes for aunts/uncles (`depth_b=1`) and nieces/nephews (`depth_a=1`). Removals read "once", "twice", then "3 times removed".
+
+**Gendered labels.** `classify_relationship` returns the neutral label. `specific_label(label, person)` then swaps the last word for its gendered form (the `LABELS` table, e.g. parent → father/mother, aunt/uncle → uncle/aunt), using B's stored `gender` property. It falls back to the neutral label when the gender is missing, empty or unrecognized, and leaves cousins alone (no gendered form). Both are pure functions; the endpoint reads B's gender in the same query that checks both people exist.
 
 ### Depth bound
 22 generations — invisible safety rail, not user-configurable.
@@ -118,7 +122,9 @@ Edges point parent → child (`(parent)-[:PARENT_OF]->(child)`), so climbing to 
 **Caution:** the sketch above enumerates every route to each ancestor. With pedigree collapse the route count grows exponentially while the number of distinct people stays small, and `min()`/`DISTINCT` after the match does not reduce the work. The implementation should instead climb one generation at a time, using a set of people per generation (one parameterized Cypher query per generation, ≤22 rounds, returning `(parent_id, child_id)` pairs), recording for each ancestor every distance it was reached at and the child ids it was reached from. See Task 3.1.
 
 ### Route tracing (for highlighting)
-To light up how two people are related, walk back down from a common ancestor C at distance d: follow C's recorded children at d, then each child's recorded children at d−1, down to the person (distance 0), collecting every parent→child edge. Do this toward both people. The combined edge set covers every route through C. Route count = routes to A × routes to B, found by counting during the same walk (memoized per person and distance), never by listing routes. Each person stores only one step, so tracing scales with the number of people, not routes. `trace_route` is a pure function, unit tested with plain dicts like the other analysis functions.
+To light up how two people are related, walk back down from a common ancestor C at distance d: follow C's recorded children at d, then each child's recorded children at d−1, down to the person (distance 0), collecting every parent→child edge. Do this toward both people. The combined edge set covers every route through C. Route count = routes to A × routes to B, found by counting during the same walk (memoized per person and distance), never by listing routes. Each person stores only one step, so tracing scales with the number of people, not routes. `trace_route` is a pure function, unit tested with plain dicts like the other analysis functions. It takes an optional `first_steps` set that limits the first step down from C; the endpoint passes the `via_a`/`via_b` children from `find_common_ancestors`.
+
+**Routes must split at the ancestor.** A shared ancestor only counts at a given (depth_a, depth_b) if A's route and B's route can leave it through different children. Otherwise the two routes run together for a stretch and a closer ancestor already explains the relationship (siblings would also show up as 1st cousins through their grandparents). `find_common_ancestors` returns the qualifying children as `via_a`/`via_b`.
 
 Highlighting all routes through one ancestor at once is the default. Stepping through routes one at a time would mean listing them, which can reach thousands under heavy pedigree collapse; if ever added, it needs a cap (e.g. the first 20).
 

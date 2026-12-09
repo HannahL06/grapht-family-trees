@@ -50,6 +50,7 @@ Add a row each session. Use it to recompute the projected finish at each checkpo
 | 2026-10-21 | 1.3 Neo4j connection | 1.5 | 0.75 | Built, tested against real AuraDB |
 | 2026-10-21 | 1.4 Seed script (20 people) | 1.5 | 0.5 | First version had a cousin-structure bug, caught and fixed; verified Eli/Ivy share grandparents |
 | 2026-12-07 | 3.1 Cypher BFS ancestor query | 1.5 | 1 | Ran the one-generation query by hand in Aura, then the generation-by-generation loop; output for Uma matches the seed (Ada `{3: {Cora, Dan}}`). Also records child ids for route highlighting. 7 unit tests pass; the real query gets an integration test in 3.4 |
+| 2026-12-07 | 3.2 Ancestor intersection and path finding | 2.5 | 0.75 | `find_common_ancestors` and `trace_route` written as pure functions; added the routes-must-split rule (so siblings aren't also cousins), `via_a`/`via_b`, and `trace_route`'s `first_steps`. All 3.1/3.2 unit tests pass. Renamed `analysis.py` to `relationship_analysis.py`. |
 
 ## Open
 - Hard deadline date: **TBD**. Not needed while scope is fixed, but it decides when cuts would become necessary.

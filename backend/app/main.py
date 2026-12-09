@@ -5,7 +5,7 @@ from fastapi import FastAPI, Response, status
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.core.db import close_driver, run_query
-from app.analysis import router as analysis_router
+from app.relationship_analysis import router as analysis_router
 from app.auth import ensure_user_constraints
 from app.auth import router as auth_router
 from app.demo.routes import router as demo_router

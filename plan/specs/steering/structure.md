@@ -17,7 +17,7 @@ grapht/
 │   │   ├── access.py                 # /trees/{id}/access/* (sharing, roles)
 │   │   ├── people.py                 # /trees/{id}/people/*
 │   │   ├── relationships.py          # /trees/{id}/relationships/*
-│   │   └── analysis.py               # /trees/{id}/graph, /relatives, /relationship-path
+│   │   └── relationship_analysis.py         # /trees/{id}/graph, /relatives, /relationship-path
 │   │                                 #   contains get_ancestors/find_common_ancestors/classify_relationship
 │   │                                 #   as plain functions — they take plain data in and out, so tests can
 │   │                                 #   call them directly with no database, even though the file also
@@ -30,7 +30,7 @@ grapht/
 │   │   │   ├── test_trees.py         # login required on every tree route
 │   │   │   ├── test_people.py        # people request validation
 │   │   │   ├── test_relationships.py # relationship create validation
-│   │   │   ├── test_algorithm.py     # analysis.py pure functions (3.1-3.3)
+│   │   │   ├── test_relationship_analysis.py  # relationship_analysis.py pure functions (3.1-3.3)
 │   │   │   └── test_app.py           # health check, /demo
 │   │   └── integration/              # `pytest tests/integration`: separate test database
 │   │       ├── conftest.py           # test-DB settings + safety check, shared users
@@ -97,10 +97,10 @@ grapht/
 ```
 
 ## Feature-file rules (backend)
-- Each feature file (`trees.py`, `people.py`, `relationships.py`, `auth.py`, `access.py`, `analysis.py`) contains its own Pydantic schemas, its FastAPI route functions, and the Cypher it needs, in that one file.
+- Each feature file (`trees.py`, `people.py`, `relationships.py`, `auth.py`, `access.py`, `relationship_analysis.py`) contains its own Pydantic schemas, its FastAPI route functions, and the Cypher it needs, in that one file.
 - All Cypher is fully parameterized — no string interpolation. Every tree-scoped query takes `tree_id` (see "Tree isolation" in `design.md`).
 - Shared infrastructure stays in `core/`: the Neo4j driver (`db.py`), settings (`config.py`), password/JWT helpers (`security.py`), and FastAPI dependencies (`dependencies.py`). Feature files import from `core/`, not the other way around.
-- `analysis.py` keeps its relationship-classification functions as plain functions that take and return plain data (dicts, lists) with no database calls inside them — not a separate file, just written so tests can call them directly without touching Neo4j.
+- `relationship_analysis.py` keeps its relationship-classification functions as plain functions that take and return plain data (dicts, lists) with no database calls inside them — not a separate file, just written so tests can call them directly without touching Neo4j.
 
 ## Tests
 - **Unit or integration:** a test needs the database only if the behaviour it checks lives in Cypher (a `MERGE`, a tree-isolation `WHERE`, a cascade delete). Anything rejected before a query runs (login checks, request validation) and every pure function is a unit test. Faking the database for Cypher behaviour would test the fake, not the query.
