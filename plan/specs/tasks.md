@@ -365,7 +365,7 @@ Tests: `tests/integration/test_relationships_integration.py` (A→B then B→A i
 
 ---
 
-## Phase 4 — UI Updates (~8.5 hrs left, ~weeks 22–24)
+## Phase 4 — UI Updates (~12 hrs left, ~weeks 22–25)
 
 ### 4.1 Traditional tree layout (Sigma.js) [x]
 **Done (built during Task 2.7, 2026-11-11; marked done 2026-12-07).** `graph/layouts.js` `applyTreeLayout`: couples are one unit so spouses share a row; dagre places units top-down (parents above children) up to 1,500 couples, and a linear-time layered layout takes over above that (measurements in `design.md`). `TreeGraph.jsx` takes `view: 'graph' | 'tree'`, switched by the Graph/Tree toggle in `TreeToolbar.jsx`; parent links are elbow lines in the Tree view. Differences from the brief below: the prop is `view` (not `layout: "force" | "tree"`), and names are drawn inside the circles rather than under them (`design.md`, Graph styling, updated to match).
@@ -392,6 +392,26 @@ Tests: `tests/integration/test_relationships_integration.py` (A→B then B→A i
 **Agent brief:** In `TreeGraph.jsx`, implement branch collapse and expand. When a node is right-clicked (or a collapse button is clicked on the node), hide all descendant nodes and edges in the tree below it (in tree layout: hide children and their subtrees). Show a visual indicator on the collapsed node. Right-clicking again (or an expand button) restores them. This should work in both layout modes. With Sigma, set the `hidden` attribute on the graphology nodes/edges (or use node/edge reducers) rather than removing them, so expanding restores them without refetching. The mock-ups have no collapse/expand control yet; design one first in the style of `design.md`.
 
 **Done when:** Collapsing a node hides its subtree. Expanding restores it. Works for a branch in the seed data.
+
+---
+
+### 4.2a Account management: edit profile, change password, delete account [ ]
+Today the Settings page shows the name and email read-only, and there is no way to change them, change the password, or delete the account. This task adds all three, backend and UI. Estimate 3.5 hrs. **Deferred (2026-12-09):** do it after 4.3 and 4.4. Not in this task, deliberately: **forgot-password / reset by email** and **email verification when changing an address**, which both need an email-sending service (backlog, Task 6.10 item 10).
+
+**Backend (`backend/app/auth.py`, the account routes sit with the other `/me` route):**
+- `PATCH /me`, body `{name?, email?}`: only fields that are sent change. `email` uses `EmailStr`, is lowercased, and a duplicate is a 400 with the same message as registration (the unique constraint is the backstop). Returns the updated user (never the hash).
+- `POST /me/password`, body `{current_password, new_password}`: 400 if the current password is wrong; the new one must differ from it. Decide a minimum length for new passwords (suggest 8) and apply it to registration too, so the two forms follow one rule (registration has none today). Existing tokens stay valid (stateless JWTs; noted in `design.md`).
+- `DELETE /me`, body `{password}` (the UI also makes the user type their email): 400 and nothing deleted if the password is wrong. Deletes, in order, every person in each tree the user owns, the trees, then the user (the same two-step delete as `DELETE /trees/{id}`, so a tree with no people still works). Old tokens then fail with 401 because `get_current_user` checks that the user exists. Trees shared with others don't exist yet; when 3.7 does, decide what happens to them.
+
+**Frontend (`SettingsPage.jsx`, `api/auth.js`, `components/ui` only):**
+- Name and Email rows get an "Edit" action: the value becomes an input with Save and Cancel; errors show in the row (`errorMessage`).
+- A "Change password" row opens a small dialog: current password, new password, confirm. Closing it clears the fields.
+- A "Danger zone" section with "Delete account" opens a dialog that says exactly what is deleted (the account, all your trees and everyone in them), asks for the email typed out and the password, and keeps the button disabled until the email matches. On success: clear the tokens and go to the landing page.
+- Use the existing dialog and button components, tokens only, both themes, phone width.
+
+**Tests (use their own users, never the shared `owner_client`/`other_client`):** `integration/test_auth_integration.py`: change the name; change the email (stored lowercased; a duplicate is 400; the old email no longer logs in); change the password (the old one fails to log in, the new one works; a wrong current password is 400 and nothing changes); delete the account (the user, their trees and people are gone from the database; the old token gets 401 on `/me`; a wrong password is 400 and deletes nothing; another user's trees are untouched). `unit/test_auth.py`: malformed email and missing fields give 422 on `PATCH /me`.
+
+**Done when:** you can change your name, email and password from Settings and log in with the new details; deleting the account removes it and all its data, and logs you out to the landing page; the tests above pass.
 
 ---
 
@@ -563,6 +583,7 @@ Let a tree owner share a tree with someone who hasn't registered yet, by email (
 4. Kubernetes deployment (YAML manifests)
 5. Zoom-based density clustering visualization
 6. Single-service deploy: serve the built frontend from FastAPI (Render option 3). Run `npm run build` as part of the backend build (e.g. in a Dockerfile), mount `frontend/dist` with `StaticFiles` under the API routes, and add an `index.html` fallback for unknown non-`/api` paths. One service, one origin, so no CORS and no host rewrite rule. Trade-offs: a more complex build (Node and Python), every frontend change redeploys the backend, no CDN edge caching, and free-tier cold starts affect page loads too. Until then the frontend is a separate Render static site using a `/api/*` rewrite (see 5.x).
-7. Account deletion: `DELETE /me` removes the user and every tree they own, with all its people and relationships (GDPR right to erasure). Trees contain living people's personal data. Decide what happens to trees shared with others once 3.7 exists.
+7. Account deletion: moved into Task 4.2a (`DELETE /me`, GDPR right to erasure). Still open there: what happens to trees shared with others once 3.7 exists.
 8. Access logging and API-wide rate limiting: log who read or changed which tree (user id, tree id, action, time; never the tree's contents), and rate-limit the whole API per user, not just login/register (3.8), to spot and slow down scraping.
 9. Field-level encryption for sensitive fields (`notes`, possibly birth details): encrypt in the app with a key kept outside the database (an env var or a key service), so a leaked database or backup shows those fields only as encrypted text. Fields the app searches or analyzes (names, `PARENT_OF` edges) stay readable. Considered and rejected: end-to-end encryption, because the server must read the graph to compute relationships (the APOC climb).
+10. Forgot password: "Forgot password?" on the login page emails a single-use, time-limited reset link (a random token stored hashed, expiring in about an hour; the reply is the same whether or not the address exists, so it can't be used to find out who has an account). Needs an email-sending service (e.g. Resend or Postmark, plus SPF/DKIM on the sending domain) and a rate limit on the request. The same service would also allow verifying an email address when it changes (Task 4.2a leaves it unverified) and Task 6.9 (invite by email).

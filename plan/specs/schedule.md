@@ -11,9 +11,9 @@ Hours are the real unit; week numbers are projections that slide with actual pac
 | 1 Backend foundations | 1.1 (2) 1.2 (1) 1.3 (1) 1.4 (1.5) 1.5 (1) 1.6 (1.5) 1.7 (1.5) 1.8 (1.5) 1.9 (1.5) 1.10 (2) 1.11 (1.5) | 16 | 16 | 1–6 |
 | 2 Preliminary UI | 2.1 (1) 2.2 (1) 2.x (4) 2.y (2.5) 2.z (1) 2.3 (1.5) 2.4 (2) 2.5 (2) 2.6 (2.5) 2.7 (3.5) 2.8 (1.5) 2.9 (1.5) 2.10 (1.5) | 25.5 | 41.5 | 7–14 |
 | 3 Algorithm, access, security | 3.0 (2) 3.1 (1.5) 3.1a (1.5) 3.2 (2.5) 3.3 (1.5) 3.4 (1.5) 3.5 (1.5) 3.6 (2) 3.7 (2) 3.8 (2) 3.9 (1.5) 3.10 (3) | 22.5 | 64 | 15–21 |
-| 4 UI updates | 4.1 (done in 2.7) 4.3 (2) 4.4 (3) 4.5 (2) 4.6 (1.5) | 8.5 | 72.5 | 22–24 |
-| 5 Testing & deploy | 5.1 (1) 5.2 (1) 5.3 (0.5) 5.4 (2) 5.x (1.5) 5.5 (2) 5.6 (2.5) 5.7 (3) | 13.5 | ~86 | 25–28 |
-| 6 Buffer / write-up | 6.1 slipped work, 6.2 write-up support | 6–12 | ~92–98 | 29–32 |
+| 4 UI updates | 4.1 (done in 2.7) 4.2a (3.5) 4.3 (2) 4.4 (3) 4.5 (2) 4.6 (1.5) | 12 | 76 | 22–25 |
+| 5 Testing & deploy | 5.1 (1) 5.2 (1) 5.3 (0.5) 5.4 (2) 5.x (1.5) 5.5 (2) 5.6 (2.5) 5.7 (3) | 13.5 | ~89.5 | 26–29 |
+| 6 Buffer / write-up | 6.1 slipped work, 6.2 write-up support | 6–12 | ~95.5–101.5 | 30–33 |
 
 **Not in the totals:** 6.3–6.9 are optional features (custom fields ~3, field templates 2–3, starter templates 1–2, bulk add 3–4, voice/AI tree 12–20, home person and invite by email not estimated; ~21–32+ hrs in all) and 6.10 is the backlog. They only happen with time left after Phase 6's buffer.
 
