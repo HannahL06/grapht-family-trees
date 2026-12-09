@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 const KEY = 'grapht-theme'
 
@@ -12,8 +12,14 @@ function initialTheme() {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-/** Current theme + toggle. Writes data-theme on <html> and remembers the choice. */
-export function useTheme() {
+const ThemeContext = createContext(null)
+
+/**
+ * Holds the one theme state for the whole app; wrap the app in it once
+ * (App.jsx). Writes data-theme on <html> and remembers the choice.
+ * (createElement rather than JSX, because this is a .js file.)
+ */
+export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(initialTheme)
 
   useEffect(() => {
@@ -26,7 +32,15 @@ export function useTheme() {
   }, [theme])
 
   const toggle = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), [])
-  return { theme, setTheme, toggle }
+  const value = useMemo(() => ({ theme, setTheme, toggle }), [theme, toggle])
+  return createElement(ThemeContext.Provider, { value }, children)
+}
+
+/** Current theme + setTheme/toggle, from the ThemeProvider. Every caller shares it. */
+export function useTheme() {
+  const value = useContext(ThemeContext)
+  if (!value) throw new Error('useTheme must be used inside <ThemeProvider>')
+  return value
 }
 
 /** Read token values for the Sigma canvas, which can't use CSS classes. */

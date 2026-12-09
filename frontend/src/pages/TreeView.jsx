@@ -5,7 +5,6 @@ import { getGraph } from '../api/graph'
 import {
   createPerson,
   deletePerson,
-  getPerson,
   getRelatives,
   saveMemberEdit,
 } from '../api/people'
@@ -60,8 +59,8 @@ export default function TreeView() {
   useEffect(() => {
     if (!selectedId) return
     let cancelled = false
-    Promise.all([getPerson(treeId, selectedId), getRelatives(treeId, selectedId)])
-      .then(([person, relatives]) => !cancelled && setDetail({ person, relatives }))
+    getRelatives(treeId, selectedId)
+      .then((relatives) => !cancelled && setDetail({ person: relatives.person, relatives }))
       .catch(() => !cancelled && setDetail(null))
     return () => {
       cancelled = true
@@ -128,7 +127,7 @@ export default function TreeView() {
 
   const toolbar = (
     <TreeToolbar
-      treeId={treeId}
+      people={graphData?.nodes ?? []}
       treeName={tree?.name ?? ''}
       view={view}
       onViewChange={changeView}
@@ -183,6 +182,7 @@ export default function TreeView() {
           spouses={loaded.relatives.spouses}
           onSubmit={submitEdit}
           onAddRelative={(kind) => setDialog({ type: 'relative', kind })}
+          parentCount={loaded.relatives.parents.length}
           onDelete={() => setDialog({ type: 'delete' })}
           onClose={closeDialog}
         />
