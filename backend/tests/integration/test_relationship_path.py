@@ -6,6 +6,8 @@ touched), then deleted. Unit tests for the functions behind the endpoint
 (Tasks 3.1-3.3) are in tests/unit/test_relationship_analysis.py.
 
 Labels describe what person B is to person A: Uma vs. Eli gives "parent".
+The response is an object, {person_a, person_b, paths},
+so fields can be added later without breaking callers.
 """
 
 import uuid
@@ -64,14 +66,15 @@ def relationship_path(family, a, b):
     )
 
 
-def named(family, results):
-    """Swap ids for names so expectations read like the family above."""
+def named(family, body):
+    """Swap ids for names in the response's paths so expectations read like
+    the family above."""
     _, _, ids = family
     name = {v: k for k, v in ids.items()}
     return {
         (r["ancestor_name"], r["label"], r["route_count"],
          frozenset((name[p], name[c]) for p, c in r["edges"]))
-        for r in results
+        for r in body["paths"]
     }
 
 
@@ -106,10 +109,28 @@ def test_endpoint_related_two_ways_highlights_only_independent_routes(family):
     assert ada[3] == frozenset({("Ada", "Dan"), ("Dan", "Ivy"), ("Ivy", "Uma"), ("Ada", "Cora"), ("Cora", "Mia")})
 
 
-def test_endpoint_unrelated_returns_empty_list(family):
+def test_endpoint_describes_both_people(family):
+    _, _, ids = family
+    body = relationship_path(family, "Eli", "Ivy").json()
+    assert body["person_a"] == {"id": ids["Eli"], "name": "Eli"}
+    assert body["person_b"] == {"id": ids["Ivy"], "name": "Ivy"}
+
+
+def test_endpoint_unrelated_returns_no_paths(family):
     resp = relationship_path(family, "Uma", "Jon")
     assert resp.status_code == 200
-    assert resp.json() == []
+    assert resp.json()["paths"] == []
+
+
+def test_endpoint_label_uses_person_b_gender(family):
+    client, tree_id, ids = family
+    person = f"/api/trees/{tree_id}/people/{ids['Eli']}"
+    client.patch(person, json={"gender": "male"})
+    try:
+        [path] = relationship_path(family, "Uma", "Eli").json()["paths"]
+        assert path["label"] == "father"
+    finally:
+        client.patch(person, json={"gender": None})
 
 
 def test_endpoint_same_person_rejected(family):

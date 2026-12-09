@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
 from app.core.db import run_query
@@ -266,6 +266,74 @@ def specific_label(label: str, person: dict) -> str:
         return label
     male, female = LABELS[word]
     return prefix + dash + (male if gender == "male" else female)
+
+
+def _get_pair(tree_id: str, person_a: str, person_b: str) -> dict[str, dict]:
+    """Both people, by id, in one query; 404 unless both are in this tree.
+    Filtering on tree_id is what stops a person id from another tree being
+    used here. Gender is read for specific_label."""
+    rows = run_query(
+        "MATCH (p:Person {tree_id: $tree_id}) WHERE p.id IN [$a, $b] "
+        "RETURN p.id AS id, p.name AS name, p.gender AS gender",
+        {"tree_id": tree_id, "a": person_a, "b": person_b},
+    )
+    people = {row["id"]: row for row in rows}
+    if person_a not in people or person_b not in people:
+        raise HTTPException(status_code=404, detail="Person not found in this tree")
+    return people
+
+
+def _names(tree_id: str, person_ids: set[str]) -> dict[str, str]:
+    """{id: name} for the given people in this tree, in one query."""
+    rows = run_query(
+        "MATCH (p:Person {tree_id: $tree_id}) WHERE p.id IN $ids "
+        "RETURN p.id AS id, p.name AS name",
+        {"tree_id": tree_id, "ids": list(person_ids)},
+    )
+    return {row["id"]: row["name"] for row in rows}
+
+
+@router.get("/trees/{tree_id}/relationship-path")
+def get_relationship_path(tree_id: str, person_a: str, person_b: str):
+    """How person B is related to person A (Task 3.4). One result per
+    common ancestor and pair of distances (find_common_ancestors), closest
+    first, each with B's label (gendered from B's stored gender), how many
+    routes connect them through that ancestor, and the [parent_id, child_id]
+    edges to highlight in the graph.
+
+    Returns an object rather than a bare list so fields can be added later
+    without breaking callers: {person_a, person_b, paths}. `paths` is empty
+    when the two have no common ancestor within MAX_GENERATIONS. Four queries
+    in all: the pair check, two APOC climbs and the ancestor names; the rest
+    runs in memory."""
+    if person_a == person_b:
+        raise HTTPException(status_code=400, detail="Choose two different people")
+    people = _get_pair(tree_id, person_a, person_b)
+
+    ancestors_a = get_ancestors(person_a, tree_id)
+    ancestors_b = get_ancestors(person_b, tree_id)
+    common = find_common_ancestors(ancestors_a, ancestors_b)
+    names = _names(tree_id, {c["ancestor_id"] for c in common}) if common else {}
+
+    paths = []
+    for c in common:
+        ancestor_id = c["ancestor_id"]
+        edges_a, routes_a = trace_route(ancestors_a, ancestor_id, c["depth_a"], c["via_a"])
+        edges_b, routes_b = trace_route(ancestors_b, ancestor_id, c["depth_b"], c["via_b"])
+        label = classify_relationship(c["depth_a"], c["depth_b"])
+        paths.append({
+            "ancestor_id": ancestor_id,
+            "ancestor_name": names.get(ancestor_id),
+            "label": specific_label(label, people[person_b]),
+            "route_count": routes_a * routes_b,
+            "edges": sorted([parent, child] for parent, child in edges_a | edges_b),
+        })
+
+    return {
+        "person_a": {"id": person_a, "name": people[person_a]["name"]},
+        "person_b": {"id": person_b, "name": people[person_b]["name"]},
+        "paths": paths,
+    }
 
 
 @router.get("/trees/{tree_id}/graph")

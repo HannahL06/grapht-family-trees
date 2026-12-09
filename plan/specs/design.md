@@ -157,7 +157,7 @@ Authorization is enforced at the tree level via the `get_accessible_trees` depen
 
 ### Key endpoint decisions
 - `GET /trees/{tree_id}/graph` accepts optional `root_person_id` and `depth` query params — avoids pulling all 2,500 people for visualization by default
-- `GET /trees/{tree_id}/relationship-path?person_a={id}&person_b={id}` returns an array of path objects (multiple paths possible), each `{ancestor_id, ancestor_name, label, route_count, edges: [[parent_id, child_id], …]}`; `edges` lets the UI highlight the routes in the graph
+- `GET /trees/{tree_id}/relationship-path?person_a={id}&person_b={id}` returns an object, `{person_a: {id, name}, person_b: {id, name}, paths}`, so fields can be added later without breaking callers. `paths` holds one entry per common ancestor and pair of distances (multiple paths possible), closest first, each `{ancestor_id, ancestor_name, label, route_count, edges: [[parent_id, child_id], …]}`; `edges` lets the UI highlight the routes in the graph. `label` is what B is to A, gendered from B's stored gender. When there's no common ancestor within 22 generations, `paths` is empty; the frontend writes the "not related" wording. Errors: 400 for the same person twice, 404 if either person isn't in the tree, 422 if a parameter is missing, 401/403 from the tree access check. Four queries per request: the pair check, two APOC climbs, the ancestor names.
 - Relationship IDs are the Neo4j internal relationship ID (or a generated UUID on the edge) — needed for DELETE
 
 ### Full endpoint list
