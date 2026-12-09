@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Response, status
 from fastapi.middleware.gzip import GZipMiddleware
 
+from app.core.config import check_required_settings
 from app.core.db import close_driver, run_query
 from app.core.db_schema import ensure_schema
 from app.relationship_analysis import router as analysis_router
@@ -16,6 +17,7 @@ from app.trees import router as trees_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    check_required_settings()  # fail now, not with 500s on the first request
     ensure_schema()  # every constraint and index (core/db_schema.py)
     yield
     close_driver()
