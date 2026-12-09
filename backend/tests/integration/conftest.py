@@ -108,42 +108,44 @@ def client():
         yield c
 
 
+def _logged_in_client(label: str):
+    """Register a user through the real API, log in, and yield a client that
+    sends their token on every request. The user is deleted afterwards."""
+    ctx = TestClient(app)
+    c = ctx.__enter__()
+    email = f"shared-{label}-{uuid.uuid4()}@example.com"
+    r = c.post(
+        "/api/auth/register",
+        json={"name": f"Shared {label}", "email": email, "password": TEST_PASSWORD},
+    )
+    assert r.status_code == 201, r.text
+    token = c.post(
+        "/api/auth/login", json={"email": email, "password": TEST_PASSWORD}
+    ).json()["access_token"]
+    c.headers.update({"Authorization": f"Bearer {token}"})
+    yield c
+    ctx.__exit__(None, None, None)
+    run_query("MATCH (u:User {email: $email}) DETACH DELETE u", {"email": email})
+
+
+# Two users, registered once per run (not once per test) and deleted at the
+# end. Tests must not change or delete these users; the registration and
+# login tests in test_auth_integration.py create their own.
+@pytest.fixture(scope="session")
+def owner_client(empty_test_database):
+    """The shared logged-in user: owns the trees most tests create."""
+    yield from _logged_in_client("owner")
+
+
+@pytest.fixture(scope="session")
+def other_client(empty_test_database):
+    """A second shared user, for checking what someone else can't do."""
+    yield from _logged_in_client("other")
+
+
 @pytest.fixture
-def make_authed_client():
-    """Factory: each call registers a fresh user, logs them in, and returns
-    a client that sends that user's access token on every request. Call it
-    twice to get two different users (e.g. to test cross-user access).
-    Users created here are deleted at teardown."""
-    contexts = []
-    emails = []
-
-    def _make():
-        ctx = TestClient(app)
-        c = ctx.__enter__()
-        email = f"authed-{uuid.uuid4()}@example.com"
-        c.post(
-            "/api/auth/register",
-            json={"name": "Authed Test", "email": email, "password": TEST_PASSWORD},
-        )
-        token = c.post(
-            "/api/auth/login", json={"email": email, "password": TEST_PASSWORD}
-        ).json()["access_token"]
-        c.headers.update({"Authorization": f"Bearer {token}"})
-        contexts.append(ctx)
-        emails.append(email)
-        return c
-
-    yield _make
-
-    for ctx in contexts:
-        ctx.__exit__(None, None, None)
-    for email in emails:
-        run_query("MATCH (u:User {email: $email}) DETACH DELETE u", {"email": email})
-
-
-@pytest.fixture
-def authed_client(make_authed_client):
-    return make_authed_client()
+def authed_client(owner_client):
+    return owner_client
 
 
 @pytest.fixture
