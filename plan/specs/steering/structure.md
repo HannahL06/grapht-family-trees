@@ -9,7 +9,8 @@ grapht/
 │   │   ├── main.py                   # FastAPI app, feature registration, startup (constraints/indexes)
 │   │   ├── core/
 │   │   │   ├── config.py             # Loads env vars (.env) into one settings object
-│   │   │   ├── db.py                 # Neo4j driver + run_query helper
+│   │   │   ├── db.py                 # Neo4j driver, run_query and run_in_transaction helpers
+│   │   │   ├── db_schema.py          # Every constraint and index, created at startup
 │   │   │   ├── security.py           # Password hashing (pwdlib/Argon2id), JWT create/verify (PyJWT)
 │   │   │   └── dependencies.py       # get_current_user, tree access checks
 │   │   ├── auth.py                   # /auth/*: schemas, routes, and Cypher together
@@ -99,7 +100,7 @@ grapht/
 ## Feature-file rules (backend)
 - Each feature file (`trees.py`, `people.py`, `relationships.py`, `auth.py`, `access.py`, `relationship_analysis.py`) contains its own Pydantic schemas, its FastAPI route functions, and the Cypher it needs, in that one file.
 - All Cypher is fully parameterized — no string interpolation. Every tree-scoped query takes `tree_id` (see "Tree isolation" in `design.md`).
-- Shared infrastructure stays in `core/`: the Neo4j driver (`db.py`), settings (`config.py`), password/JWT helpers (`security.py`), and FastAPI dependencies (`dependencies.py`). Feature files import from `core/`, not the other way around.
+- Shared infrastructure stays in `core/`: the Neo4j driver (`db.py`), constraints and indexes (`db_schema.py`: add any new one there, not in a feature file), settings (`config.py`), password/JWT helpers (`security.py`), and FastAPI dependencies (`dependencies.py`). Feature files import from `core/`, not the other way around.
 - `relationship_analysis.py` keeps its relationship-classification functions as plain functions that take and return plain data (dicts, lists) with no database calls inside them — not a separate file, just written so tests can call them directly without touching Neo4j.
 
 ## Tests

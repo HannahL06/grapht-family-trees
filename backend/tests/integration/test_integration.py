@@ -3,7 +3,7 @@ instance (Tasks 1.6/1.7/1.8/1.9/1.10). Each test creates and cleans up its
 own tree(s)/people/users — nothing here touches the sample-fam seed data.
 
 Uses the `client` fixture from conftest.py, which triggers FastAPI's
-lifespan (ensure_person_indexes() runs against the real database on
+lifespan (ensure_schema() runs against the test database on
 every test here).
 """
 

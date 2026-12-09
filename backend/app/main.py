@@ -5,11 +5,10 @@ from fastapi import FastAPI, Response, status
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.core.db import close_driver, run_query
+from app.core.db_schema import ensure_schema
 from app.relationship_analysis import router as analysis_router
-from app.auth import ensure_user_constraints
 from app.auth import router as auth_router
 from app.demo.routes import router as demo_router
-from app.people import ensure_person_indexes
 from app.people import router as people_router
 from app.relationships import ensure_relationship_ids
 from app.relationships import router as relationships_router
@@ -18,8 +17,7 @@ from app.trees import router as trees_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    ensure_person_indexes()
-    ensure_user_constraints()
+    ensure_schema()  # every constraint and index (core/db_schema.py)
     ensure_relationship_ids()
     yield
     close_driver()

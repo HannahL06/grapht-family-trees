@@ -12,13 +12,6 @@ from app.core.dependencies import require_tree_access
 router = APIRouter(dependencies=[Depends(require_tree_access)])
 
 
-def ensure_person_indexes() -> None:
-    """Call once at app startup. Every query below filters on id+tree_id
-    together, so both need an index for this to stay fast as data grows."""
-    run_query("CREATE INDEX person_id_index IF NOT EXISTS FOR (p:Person) ON (p.id)")
-    run_query("CREATE INDEX person_tree_id_index IF NOT EXISTS FOR (p:Person) ON (p.tree_id)")
-
-
 # Optional; anything else is rejected with a 422 before it reaches the database.
 Gender = Literal["male", "female"]
 

@@ -19,19 +19,6 @@ from app.core.security import (
 router = APIRouter()
 
 
-def ensure_user_constraints() -> None:
-    """Call once at app startup. Neo4j enforces these — a duplicate email
-    is rejected by the database itself, not just by application code."""
-    run_query(
-        "CREATE CONSTRAINT user_email_unique IF NOT EXISTS "
-        "FOR (u:User) REQUIRE u.email IS UNIQUE"
-    )
-    run_query(
-        "CREATE CONSTRAINT user_id_unique IF NOT EXISTS "
-        "FOR (u:User) REQUIRE u.id IS UNIQUE"
-    )
-
-
 class UserCreate(BaseModel):
     name: str
     email: str  # TODO: see Task 1.9.x — switch to pydantic.EmailStr for real validation
