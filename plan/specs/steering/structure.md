@@ -38,7 +38,7 @@ grapht/
 │   │       ├── test_trees_integration.py
 │   │       ├── test_people_integration.py
 │   │       ├── test_relationships_integration.py
-│   │       ├── test_analysis_integration.py           # real get_parents query, graph
+│   │       ├── test_relationship_analysis_integration.py  # real ancestor climb (APOC), graph
 │   │       ├── test_relationship_path_integration.py  # 3.4 endpoint
 │   │       └── test_seed_integration.py               # seed script runs cleanly
 │   ├── seed/

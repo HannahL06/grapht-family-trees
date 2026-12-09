@@ -63,6 +63,8 @@ jobs:
         image: neo4j:5
         env:
           NEO4J_AUTH: neo4j/testpassword
+          # get_ancestor_edges uses APOC Core (AuraDB includes it; this image needs it turned on).
+          NEO4J_PLUGINS: '["apoc"]'
         ports:
           - 7688:7687
         # Wait until Neo4j accepts queries before the tests start.

@@ -14,7 +14,7 @@
 - **neo4j** Python driver (official, `pip install neo4j`) for AuraDB connection
 - **PyJWT** for JWT token handling (matches current FastAPI docs)
 - **pwdlib[argon2]** for password hashing (Argon2id, per OWASP and FastAPI docs)
-- **pytest** for unit and integration tests; integration tests run against a separate Neo4j test database (local Docker container, or a service container in CI), never AuraDB. See `structure.md`, "Tests".
+- **pytest** for unit and integration tests; integration tests run against a separate Neo4j test database (local Docker container, or a service container in CI), never AuraDB. The ancestor climb uses **APOC Core** (included in AuraDB); test databases turn it on with `NEO4J_PLUGINS='["apoc"]'`. See `structure.md`, "Tests".
 - Plain REST API (not GraphQL)
 
 ## Frontend

@@ -19,40 +19,56 @@ MAX_GENERATIONS = 22
 Ancestors = dict[str, dict[int, set[str]]]
 
 
-def get_parents(person_ids: set[str], tree_id: str) -> list[tuple[str, str]]:
-    """Return the parents of a whole set of people as (parent_id, child_id)
-    pairs: one query for a whole generation, not one per person. A parent of
-    two people in the set appears once for each of them."""
+def get_ancestor_edges(person_id: str, tree_id: str) -> list[tuple[str, str, int]]:
+    """Every PARENT_OF edge above a person, as (parent_id, child_id, distance),
+    in one query. distance is how many generations above the person the
+    parent is (their own parents are 1).
+
+    The climb runs inside Neo4j with APOC's path expander (APOC Core, which
+    AuraDB includes; test databases need NEO4J_PLUGINS='["apoc"]'):
+      - '<PARENT_OF' follows PARENT_OF edges backwards, from child to parent.
+      - minLevel 1 skips the zero-length path (the person alone).
+      - RELATIONSHIP_LEVEL lets each edge be used once per distance. That
+        keeps every distance an ancestor is reached at (Ada at 3 via both
+        Cora and Dan), but never follows the same edge twice at the same
+        distance, so cousin marriages don't multiply the work. A plain
+        `<-[:PARENT_OF*1..22]-` pattern would follow every route separately,
+        and the number of routes grows exponentially (see design.md).
+    Each path found ends in the edge that reached a new ancestor, so only its
+    last relationship is returned."""
     rows = run_query(
-        "MATCH (parent:Person)-[:PARENT_OF]->(child:Person) "
-        "WHERE child.id IN $ids AND child.tree_id = $tree_id "
-        "  AND parent.tree_id = $tree_id "
-        "RETURN parent.id AS parent_id, child.id AS child_id",
-        # The driver can't send a Python set, so pass a list.
-        {"ids": list(person_ids), "tree_id": tree_id},
+        "MATCH (start:Person {id: $person_id, tree_id: $tree_id}) "
+        "CALL apoc.path.expandConfig(start, { "
+        "  relationshipFilter: '<PARENT_OF', "
+        "  minLevel: 1, maxLevel: $max_generations, "
+        "  uniqueness: 'RELATIONSHIP_LEVEL', bfs: true "
+        "}) YIELD path "
+        "WITH last(relationships(path)) AS rel, length(path) AS distance "
+        "WITH startNode(rel) AS parent, endNode(rel) AS child, distance "
+        "WHERE parent.tree_id = $tree_id "
+        "RETURN parent.id AS parent_id, child.id AS child_id, distance",
+        {"person_id": person_id, "tree_id": tree_id, "max_generations": MAX_GENERATIONS},
     )
-    return [(row["parent_id"], row["child_id"]) for row in rows]
+    return [(row["parent_id"], row["child_id"], row["distance"]) for row in rows]
 
 
 def get_ancestors(person_id: str, tree_id: str) -> Ancestors:
     """Find every ancestor of a person, including the person themself at
-    distance 0, climbing PARENT_OF edges one generation at a time.
+    distance 0, as {ancestor_id: {distance: set_of_child_ids}}.
 
-    Deliberately not a single `<-[:PARENT_OF*0..22]-` pattern: that follows
-    every route separately, and with cousin marriages the number of routes
-    grows exponentially. Here each generation is a set, so a person reached
-    through several children is climbed from only once, and the work grows
-    with the number of distinct ancestors (see design.md and Task 3.1)."""
+    One database query (get_ancestor_edges) does the climb; this only sorts
+    its rows into the dict."""
     ancestors: Ancestors = {person_id: {0: set()}}
-    generation = {person_id}
 
-    for distance in range(1, MAX_GENERATIONS + 1):
-        pairs = get_parents(generation, tree_id)
-        if not pairs:
-            break
-        for parent_id, child_id in pairs:
-            ancestors.setdefault(parent_id, {}).setdefault(distance, set()).add(child_id)
-        generation = {parent_id for parent_id, _ in pairs}
+    for parent_id, child_id, distance in get_ancestor_edges(person_id, tree_id):
+        # First time we've seen this ancestor: give them an empty entry.
+        if parent_id not in ancestors:
+            ancestors[parent_id] = {}
+        # First time we've reached them at this distance: start a set.
+        if distance not in ancestors[parent_id]:
+            ancestors[parent_id][distance] = set()
+        # Record which child this ancestor was reached from.
+        ancestors[parent_id][distance].add(child_id)
 
     return ancestors
 

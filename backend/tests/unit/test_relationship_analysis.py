@@ -1,9 +1,11 @@
 """Relationship calculator tests (Tasks 3.1-3.4), written test-first.
 
-No database: get_ancestors runs against a fake get_parents built from a
-plain {child: [parents]} dict, so the 3.2/3.3 functions get real ancestor
-dicts without touching Neo4j. The 3.4 endpoint tests are in
-tests/integration/test_relationship_path.py.
+No database: get_ancestors runs against a fake get_ancestor_edges built from
+a plain {child: [parents]} dict, so the 3.2/3.3 functions get real ancestor
+dicts without touching Neo4j. The climb itself is an APOC query, so its
+behaviour (depth limit, pedigree collapse, edge direction) is tested against
+a real database in tests/integration/test_relationship_analysis_integration.py.
+The 3.4 endpoint tests are in tests/integration/test_relationship_path.py.
 
 Functions are looked up on the module (`relationship_analysis.find_common_ancestors`)
 rather than imported by name, so a not-yet-written function fails only its
@@ -72,21 +74,33 @@ def chain(length: int) -> dict[str, list[str]]:
     return {f"p{i}": [f"p{i + 1}"] for i in range(length)}
 
 
+def edges_like_apoc(family, person):
+    """What get_ancestor_edges' APOC query returns for an in-memory family:
+    every (parent, child, distance) edge, each edge once per distance, up to
+    MAX_GENERATIONS. The real query's behaviour is checked against Neo4j in
+    the integration tests."""
+    rows, generation = [], {person}
+    for distance in range(1, relationship_analysis.MAX_GENERATIONS + 1):
+        level = [(parent, child, distance) for child in generation for parent in family.get(child, [])]
+        if not level:
+            break
+        rows += level
+        generation = {parent for parent, _, _ in level}
+    return rows
+
+
 @pytest.fixture
 def fake_db(monkeypatch):
-    """Point relationship_analysis.get_parents at an in-memory family and record every
-    call. Returns a function: ancestors_of(family, person)."""
+    """Point relationship_analysis.get_ancestor_edges at an in-memory family
+    and record every call. Returns a function: ancestors_of(family, person)."""
     calls = []
 
-    def use(family):
-        def fake_get_parents(person_ids, tree_id):
-            calls.append(set(person_ids))
-            return [(parent, child) for child in person_ids for parent in family.get(child, [])]
-
-        monkeypatch.setattr(relationship_analysis, "get_parents", fake_get_parents)
-
     def ancestors_of(family, person):
-        use(family)
+        def fake_get_ancestor_edges(person_id, tree_id):
+            calls.append(person_id)
+            return edges_like_apoc(family, person_id)
+
+        monkeypatch.setattr(relationship_analysis, "get_ancestor_edges", fake_get_ancestor_edges)
         return relationship_analysis.get_ancestors(person, "test-tree")
 
     ancestors_of.calls = calls
@@ -119,33 +133,28 @@ def test_ancestors_of_uma_match_the_seed(fake_db):
     }
 
 
-def test_one_query_per_generation_and_repeated_ancestors_climbed_once(fake_db):
+def test_whole_climb_is_one_query(fake_db):
     fake_db(SEED, "Uma")
-    assert fake_db.calls == [
-        {"Uma"},
-        {"Eli", "Ivy"},
-        {"Cora", "Hank", "Dan", "Gail"},
-        {"Ada", "Bram"},  # each once, though both were reached twice
+    assert fake_db.calls == ["Uma"]
+
+
+def test_rows_are_sorted_into_the_ancestors_dict(monkeypatch):
+    # Rows exactly as the APOC query returns them: Ada is reached at
+    # distance 3 through two children and at distance 4 through a third.
+    rows = [
+        ("Eli", "Uma", 1), ("Ivy", "Uma", 1),
+        ("Cora", "Eli", 2), ("Dan", "Ivy", 2), ("Bea", "Ivy", 2),
+        ("Ada", "Cora", 3), ("Ada", "Dan", 3), ("Bob", "Bea", 3),
+        ("Ada", "Bob", 4),
     ]
-
-
-def test_ancestor_reached_at_two_distances_keeps_both(fake_db):
-    assert fake_db(CROSS_GENERATION, "K")["G"] == {3: {"C1"}, 4: {"C2"}}
-
-
-def test_climb_stops_at_max_generations(fake_db):
-    ancestors = fake_db(chain(30), "p0")
-    assert relationship_analysis.MAX_GENERATIONS == 22
-    assert max(d for dists in ancestors.values() for d in dists) == 22
-    assert "p22" in ancestors and "p23" not in ancestors
-    assert len(fake_db.calls) == 22
-
-
-def test_heavy_pedigree_collapse_stays_small(fake_db):
-    # 2**20 routes to x0, but only two people per generation.
-    ancestors = fake_db(ladder(20), "bottom")
-    assert len(ancestors) == 1 + 2 * 21
-    assert ancestors["x0"] == {21: {"x1", "y1"}}
+    monkeypatch.setattr(relationship_analysis, "get_ancestor_edges", lambda person_id, tree_id: rows)
+    assert relationship_analysis.get_ancestors("Uma", "test-tree") == {
+        "Uma": {0: set()},
+        "Eli": {1: {"Uma"}}, "Ivy": {1: {"Uma"}},
+        "Cora": {2: {"Eli"}}, "Dan": {2: {"Ivy"}}, "Bea": {2: {"Ivy"}},
+        "Bob": {3: {"Bea"}},
+        "Ada": {3: {"Cora", "Dan"}, 4: {"Bob"}},
+    }
 
 
 # --- 3.2 find_common_ancestors ---------------------------------------------

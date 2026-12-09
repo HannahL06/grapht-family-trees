@@ -119,7 +119,20 @@ RETURN ancestor.id AS ancestor_id, length(path) AS depth
 
 Edges point parent → child (`(parent)-[:PARENT_OF]->(child)`), so climbing to ancestors follows the arrow backwards (`<-[...]-`).
 
-**Caution:** the sketch above enumerates every route to each ancestor. With pedigree collapse the route count grows exponentially while the number of distinct people stays small, and `min()`/`DISTINCT` after the match does not reduce the work. The implementation should instead climb one generation at a time, using a set of people per generation (one parameterized Cypher query per generation, ≤22 rounds, returning `(parent_id, child_id)` pairs), recording for each ancestor every distance it was reached at and the child ids it was reached from. See Task 3.1.
+**Caution:** the sketch above enumerates every route to each ancestor. With pedigree collapse the route count grows exponentially while the number of distinct people stays small, and `min()`/`DISTINCT` after the match does not reduce the work.
+
+### Ancestor climb (as built, Task 3.1a)
+One query using APOC's path expander (APOC Core, included in AuraDB):
+```cypher
+MATCH (start:Person {id: $person_id, tree_id: $tree_id})
+CALL apoc.path.expandConfig(start, {
+  relationshipFilter: '<PARENT_OF', minLevel: 1, maxLevel: 22,
+  uniqueness: 'RELATIONSHIP_LEVEL', bfs: true
+}) YIELD path
+WITH last(relationships(path)) AS rel, length(path) AS distance
+RETURN startNode(rel).id AS parent_id, endNode(rel).id AS child_id, distance
+```
+`RELATIONSHIP_LEVEL` lets each edge be used once per distance: an ancestor reached through several children, or at several distances, is still recorded each way, but no route is followed twice, so the work grows with the number of people, not routes. The rows `(parent_id, child_id, distance)` are sorted into the ancestors dict in Python. This replaced Task 3.1's one-query-per-generation loop (same results) to cut up to 22 round trips to AuraDB down to one. Trade-off: every database the app or its tests use needs APOC; test databases turn it on with `NEO4J_PLUGINS='["apoc"]'`.
 
 ### Route tracing (for highlighting)
 To light up how two people are related, walk back down from a common ancestor C at distance d: follow C's recorded children at d, then each child's recorded children at d−1, down to the person (distance 0), collecting every parent→child edge. Do this toward both people. The combined edge set covers every route through C. Route count = routes to A × routes to B, found by counting during the same walk (memoized per person and distance), never by listing routes. Each person stores only one step, so tracing scales with the number of people, not routes. `trace_route` is a pure function, unit tested with plain dicts like the other analysis functions. It takes an optional `first_steps` set that limits the first step down from C; the endpoint passes the `via_a`/`via_b` children from `find_common_ancestors`.
