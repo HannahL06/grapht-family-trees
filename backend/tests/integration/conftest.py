@@ -99,8 +99,6 @@ def config_points_at_test_db() -> bool:
 
     return config.NEO4J_URI == TEST_SETTINGS["NEO4J_URI"]
 
-TEST_PASSWORD = "correct-horse-battery-staple"
-
 
 @pytest.fixture
 def client():

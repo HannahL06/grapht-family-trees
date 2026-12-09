@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, StringConstraints, field_validator
 
-from app.core.db import run_query
+from app.core.db import read_query, run_query
 from app.core.dependencies import require_tree_access
 
 # Every route here is under /trees/{tree_id}/..., so the access check is
@@ -90,7 +90,7 @@ class PersonListItem(PersonResponse):
 def list_people_in_tree(tree_id: str, search: str | None = None):
     # `$search IS NULL OR ...` keeps one query for both the plain list and
     # the search; the search text is still a parameter, never concatenated.
-    rows = run_query(
+    rows = read_query(
         "MATCH (p:Person {tree_id: $tree_id}) "
         "WHERE $search IS NULL OR toLower(p.name) CONTAINS toLower($search) "
         "OPTIONAL MATCH (p)-[m:MARRIED_TO]-(:Person {tree_id: $tree_id}) "
@@ -129,17 +129,17 @@ class RelativesResponse(BaseModel):
 def get_relatives(tree_id: str, person_id: str):
     get_person_in_tree(tree_id, person_id)  # raises 404 if missing / other tree
     params = {"person_id": person_id, "tree_id": tree_id}
-    parents = run_query(
+    parents = read_query(
         "MATCH (x:Person {tree_id: $tree_id})-[:PARENT_OF]->(:Person {id: $person_id, tree_id: $tree_id}) "
         "RETURN x.id AS id, x.name AS name ORDER BY x.name",
         params,
     )
-    children = run_query(
+    children = read_query(
         "MATCH (:Person {id: $person_id, tree_id: $tree_id})-[:PARENT_OF]->(x:Person {tree_id: $tree_id}) "
         "RETURN x.id AS id, x.name AS name ORDER BY x.name",
         params,
     )
-    spouses = run_query(
+    spouses = read_query(
         "MATCH (:Person {id: $person_id, tree_id: $tree_id})-[r:MARRIED_TO]-(x:Person {tree_id: $tree_id}) "
         "RETURN x.id AS id, x.name AS name, r.marriage_year AS marriage_year, "
         "coalesce(r.divorced, false) AS divorced, r.divorce_year AS divorce_year, "
@@ -151,7 +151,7 @@ def get_relatives(tree_id: str, person_id: str):
 
 @router.get("/trees/{tree_id}/people/{person_id}", response_model=PersonResponse)
 def get_person_in_tree(tree_id: str, person_id: str):
-    rows = run_query(
+    rows = read_query(
         "MATCH (p:Person {id: $person_id, tree_id: $tree_id}) "
         "RETURN p.id AS id, p.tree_id AS tree_id, p.name AS name, p.gender AS gender, "
         "p.birth_year AS birth_year, p.death_year AS death_year, "

@@ -5,7 +5,7 @@ from fastapi import FastAPI, Response, status
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.core.config import check_required_settings
-from app.core.db import close_driver, run_query
+from app.core.db import close_driver, read_query
 from app.core.db_schema import ensure_schema
 from app.relationship_analysis import router as analysis_router
 from app.auth import router as auth_router
@@ -62,7 +62,7 @@ def health_check():
 @app.get(f"{API_PREFIX}/health")
 def readiness_check(response: Response):
     try:
-        run_query("RETURN 1 AS ok")
+        read_query("RETURN 1 AS ok")
     except Exception:
         # The details go to the server log only: this endpoint is public.
         logger.exception("Health check: database query failed")

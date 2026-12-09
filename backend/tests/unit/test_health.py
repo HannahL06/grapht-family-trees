@@ -18,10 +18,10 @@ def test_health_check():
     assert response.json() == {"status": "ok"}
 
 
-# /api/health runs a query; these replace run_query so no database is needed.
+# /api/health runs a query; these replace read_query so no database is needed.
 
 def test_readiness_ok_when_database_answers(monkeypatch):
-    monkeypatch.setattr("app.main.run_query", lambda query: [{"ok": 1}])
+    monkeypatch.setattr("app.main.read_query", lambda query: [{"ok": 1}])
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "database": "ok"}
@@ -31,7 +31,7 @@ def test_readiness_503_when_database_fails(monkeypatch):
     def fail(query):
         raise RuntimeError("database is paused")
 
-    monkeypatch.setattr("app.main.run_query", fail)
+    monkeypatch.setattr("app.main.read_query", fail)
     response = client.get("/api/health")
     assert response.status_code == 503
     # The error message stays in the server log, not the public response.

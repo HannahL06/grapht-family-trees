@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
-from app.core.db import Run, run_query
+from app.core.db import Run, read_query
 from app.core.dependencies import require_tree_access
 
 # Every route here is under /trees/{tree_id}/..., so the access check is
@@ -20,7 +20,7 @@ Ancestors = dict[str, dict[int, set[str]]]
 
 
 def get_ancestor_edges(
-    person_id: str, tree_id: str, run: Run = run_query
+    person_id: str, tree_id: str, run: Run = read_query
 ) -> list[tuple[str, str, int]]:
     """Every PARENT_OF edge above a person, as (parent_id, child_id, distance),
     in one query. distance is how many generations above the person the
@@ -39,7 +39,7 @@ def get_ancestor_edges(
     Each path found ends in the edge that reached a new ancestor, so only its
     last relationship is returned.
 
-    `run` is run_query by default; pass a transaction's run to do the climb
+    `run` is read_query by default; pass a transaction's run to do the climb
     inside that transaction (relationships.py's parent-loop check does)."""
     rows = run(
         "MATCH (start:Person {id: $person_id, tree_id: $tree_id}) "
@@ -57,7 +57,7 @@ def get_ancestor_edges(
     return [(row["parent_id"], row["child_id"], row["distance"]) for row in rows]
 
 
-def get_ancestors(person_id: str, tree_id: str, run: Run = run_query) -> Ancestors:
+def get_ancestors(person_id: str, tree_id: str, run: Run = read_query) -> Ancestors:
     """Find every ancestor of a person, including the person themself at
     distance 0, as {ancestor_id: {distance: set_of_child_ids}}.
 
@@ -115,35 +115,36 @@ def find_common_ancestors(ancestors_a: Ancestors, ancestors_b: Ancestors) -> lis
 
     Rules (see design.md, Relationship-Path Algorithm):
       - Same person: no results.
-      - Direct line: if one person is the other's ancestor, that is the only
-        result (Eli vs his mother Cora is "parent", not also an aunt/uncle
-        path through Cora's parents).
-      - A common ancestor counts at a pair of distances only if the two
-        routes split there (see _split_children), so siblings aren't also
-        reported as cousins through their grandparents."""
+      - Direct line: if one person is the other's ancestor, that line is a
+        result (distance 0 on their own side).
+      - Any other common ancestor counts at a pair of distances only if the
+        two routes split there (see _split_children), so siblings aren't also
+        reported as cousins through their grandparents, and Eli vs his
+        mother Cora is only "parent", not also an aunt/uncle path through
+        Cora's parents (Eli reaches them only through Cora).
+      - The direct line doesn't hide real other paths: in a cousin marriage,
+        Cora is Uma's grandmother through Eli AND her great-aunt through
+        Ivy (via Ada and Bram)."""
     person_a = _start_person(ancestors_a)
     person_b = _start_person(ancestors_b)
     if person_a == person_b:
         return []
 
-    # Direct line: one person appears in the other's ancestors.
-    if person_b in ancestors_a:
-        return [
-            {"ancestor_id": person_b, "depth_a": d, "depth_b": 0,
-             "via_a": set(ancestors_a[person_b][d]), "via_b": set()}
-            for d in sorted(ancestors_a[person_b])
-        ]
-    if person_a in ancestors_b:
-        return [
-            {"ancestor_id": person_a, "depth_a": 0, "depth_b": d,
-             "via_a": set(), "via_b": set(ancestors_b[person_a][d])}
-            for d in sorted(ancestors_b[person_a])
-        ]
-
     results = []
     for ancestor_id in ancestors_a.keys() & ancestors_b.keys():
         for depth_a, children_a in ancestors_a[ancestor_id].items():
             for depth_b, children_b in ancestors_b[ancestor_id].items():
+                if depth_a == 0 or depth_b == 0:
+                    # Direct line: the shared ancestor is one of the two
+                    # people themself. They didn't reach themself through a
+                    # child, so the split check below can't apply: every
+                    # route from the other person counts.
+                    via_a, via_b = set(children_a), set(children_b)
+                    results.append({
+                        "ancestor_id": ancestor_id, "depth_a": depth_a, "depth_b": depth_b,
+                        "via_a": via_a, "via_b": via_b,
+                    })
+                    continue
                 via_a, via_b = _split_children(children_a, children_b)
                 if via_a and via_b:
                     results.append({
@@ -286,7 +287,7 @@ def _get_pair(tree_id: str, person_a: str, person_b: str) -> dict[str, dict]:
     """Both people, by id, in one query; 404 unless both are in this tree.
     Filtering on tree_id is what stops a person id from another tree being
     used here. Gender is read for specific_label."""
-    rows = run_query(
+    rows = read_query(
         "MATCH (p:Person {tree_id: $tree_id}) WHERE p.id IN [$a, $b] "
         "RETURN p.id AS id, p.name AS name, p.gender AS gender",
         {"tree_id": tree_id, "a": person_a, "b": person_b},
@@ -299,7 +300,7 @@ def _get_pair(tree_id: str, person_a: str, person_b: str) -> dict[str, dict]:
 
 def _names(tree_id: str, person_ids: set[str]) -> dict[str, str]:
     """{id: name} for the given people in this tree, in one query."""
-    rows = run_query(
+    rows = read_query(
         "MATCH (p:Person {tree_id: $tree_id}) WHERE p.id IN $ids "
         "RETURN p.id AS id, p.name AS name",
         {"tree_id": tree_id, "ids": list(person_ids)},
@@ -360,7 +361,7 @@ def get_graph(tree_id: str):
     lists in a single row (far less per-row overhead than 24,000 rows), and
     the response is built with JSONResponse, which skips FastAPI's slow
     per-item jsonable_encoder (~0.6 s per 10,000 people)."""
-    rows = run_query(
+    rows = read_query(
         "CALL () { "
         "  MATCH (p:Person {tree_id: $tree_id}) "
         "  RETURN collect({id: p.id, name: p.name}) AS nodes "

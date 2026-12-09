@@ -4,7 +4,7 @@ from enum import Enum
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.core.db import Run, run_in_transaction, run_query
+from app.core.db import Run, read_query, run_in_transaction, run_query
 from app.core.dependencies import require_tree_access
 from app.relationship_analysis import get_ancestors
 
@@ -232,7 +232,7 @@ def _create_locked(run: Run, tree_id: str, body: RelationshipCreate, sent: set[s
 )
 def update_relationship(tree_id: str, relationship_id: str, body: RelationshipUpdate):
     # Same isolation as DELETE: both endpoints must be in this tree.
-    rows = run_query(
+    rows = read_query(
         "MATCH (a:Person {tree_id: $tree_id})-[r {id: $rid}]->(b:Person {tree_id: $tree_id}) "
         "RETURN a.id AS person_a_id, b.id AS person_b_id, type(r) AS type",
         {"tree_id": tree_id, "rid": relationship_id},
@@ -266,7 +266,7 @@ def update_relationship(tree_id: str, relationship_id: str, body: RelationshipUp
             f"(:Person {{tree_id: $tree_id}}) SET {set_clause}",
             {"tree_id": tree_id, "rid": relationship_id, **updates},
         )
-    current = run_query(
+    current = read_query(
         "MATCH (:Person {tree_id: $tree_id})-[r:MARRIED_TO {id: $rid}]->"
         "(:Person {tree_id: $tree_id}) "
         "RETURN r.marriage_year AS marriage_year, coalesce(r.divorced, false) AS divorced, "

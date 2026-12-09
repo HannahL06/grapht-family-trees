@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.core.db import run_in_transaction, run_query
+from app.core.db import read_query, run_in_transaction, run_query
 from app.core.dependencies import get_current_user, require_tree_access
 
 router = APIRouter()
@@ -25,7 +25,7 @@ class TreeResponse(BaseModel):
 
 
 def _member_count(tree_id: str) -> int:
-    rows = run_query(
+    rows = read_query(
         "MATCH (p:Person {tree_id: $tree_id}) RETURN count(p) AS c", {"tree_id": tree_id}
     )
     return rows[0]["c"]
@@ -43,7 +43,7 @@ def create_tree(body: TreeCreate, current_user: dict = Depends(get_current_user)
 
 @router.get("/trees", response_model=list[TreeResponse])
 def list_trees(current_user: dict = Depends(get_current_user)):
-    return run_query(
+    return read_query(
         "MATCH (t:Tree {owner_id: $owner_id}) "
         "OPTIONAL MATCH (p:Person {tree_id: t.id}) "
         "RETURN t.id AS id, t.name AS name, t.owner_id AS owner_id, "

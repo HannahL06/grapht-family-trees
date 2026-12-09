@@ -185,10 +185,34 @@ def test_unrelated_people_have_no_common_ancestors(fake_db):
 
 
 def test_child_vs_parent_is_direct_line_only(fake_db):
-    # Must not also return Cora/Hank (2, 1) or Ada/Bram as uncle/aunt paths.
+    # Must not also return Ada/Bram at (2, 1) as an uncle path: Eli reaches
+    # them only through Cora herself, so the routes never split there.
+    eli, cora = fake_db(SEED, "Eli"), fake_db(SEED, "Cora")
+    assert pairs(relationship_analysis.find_common_ancestors(eli, cora)) == {("Cora", 1, 0)}
+    assert pairs(relationship_analysis.find_common_ancestors(cora, eli)) == {("Cora", 0, 1)}
+
+
+def test_parent_in_a_cousin_marriage_is_also_a_cousin(fake_db):
+    # Eli is Uma's father, and also her mother Ivy's 1st cousin, which makes
+    # him Uma's 1st cousin once removed through Ada and Bram (Uma's side
+    # goes down through Dan, Eli's through Cora). Cora/Hank add nothing:
+    # Uma reaches them only through Eli.
     uma, eli = fake_db(SEED, "Uma"), fake_db(SEED, "Eli")
-    assert pairs(relationship_analysis.find_common_ancestors(uma, eli)) == {("Eli", 1, 0)}
-    assert pairs(relationship_analysis.find_common_ancestors(eli, uma)) == {("Eli", 0, 1)}
+    assert pairs(relationship_analysis.find_common_ancestors(uma, eli)) == {
+        ("Eli", 1, 0), ("Ada", 3, 2), ("Bram", 3, 2),
+    }
+    assert pairs(relationship_analysis.find_common_ancestors(eli, uma)) == {
+        ("Eli", 0, 1), ("Ada", 2, 3), ("Bram", 2, 3),
+    }
+
+
+def test_grandparent_in_a_cousin_marriage_is_also_a_great_aunt(fake_db):
+    # Cora is Uma's grandmother through Eli, and her great-aunt through Ivy
+    # (Ivy's father Dan is Cora's brother): Ada and Bram at (3, 1).
+    uma, cora = fake_db(SEED, "Uma"), fake_db(SEED, "Cora")
+    assert pairs(relationship_analysis.find_common_ancestors(uma, cora)) == {
+        ("Cora", 2, 0), ("Ada", 3, 1), ("Bram", 3, 1),
+    }
 
 
 def test_great_grandchild_vs_great_grandparent(fake_db):
