@@ -99,6 +99,26 @@ def test_invalid_gender_rejected(tree_client):
     assert r.status_code == 422  # exact lowercase values only
 
 
+# --- People validation (name) ---------------------------------------------
+# A person always has a name: a null or blank one would be saved and then
+# break the response model (a 500) and the graph, so it is a 422 up front.
+
+@pytest.mark.parametrize("name", [None, "", "   "])
+def test_bad_name_rejected_on_create(tree_client, name):
+    r = tree_client.post(f"/api/trees/{TREE}/people", json={"name": name})
+    assert r.status_code == 422
+
+
+def test_missing_name_rejected_on_create(tree_client):
+    assert tree_client.post(f"/api/trees/{TREE}/people", json={}).status_code == 422
+
+
+@pytest.mark.parametrize("name", [None, "", "   "])
+def test_bad_name_rejected_on_edit(tree_client, name):
+    r = tree_client.patch(f"/api/trees/{TREE}/people/any-person", json={"name": name})
+    assert r.status_code == 422
+
+
 # --- Relationship validation on create (Tasks 1.8, 2.y, 2.z) ---------------
 # Editing an existing relationship reads its type from the database first,
 # so the matching edit checks stay in tests/integration.

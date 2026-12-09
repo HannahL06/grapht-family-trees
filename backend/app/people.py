@@ -1,8 +1,8 @@
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints, field_validator
 
 from app.core.db import run_query
 from app.core.dependencies import require_tree_access
@@ -22,9 +22,13 @@ def ensure_person_indexes() -> None:
 # Optional; anything else is rejected with a 422 before it reaches the database.
 Gender = Literal["male", "female"]
 
+# Required and never blank: surrounding spaces are trimmed, and what is left
+# must be at least one character, or the request is a 422.
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
 
 class PersonCreate(BaseModel):
-    name: str
+    name: Name
     gender: Gender | None = None
     birth_year: int | None = None
     death_year: int | None = None
@@ -33,12 +37,23 @@ class PersonCreate(BaseModel):
 
 
 class PersonUpdate(BaseModel):
-    name: str | None = None
+    # Leaving name out keeps it; sending null is rejected, because a person
+    # always has a name (unlike the fields below, where null clears them).
+    name: Name | None = None
     gender: Gender | None = None  # null clears it
     birth_year: int | None = None
     death_year: int | None = None
     birth_place: str | None = None
     notes: str | None = None
+
+    # Runs only when name is sent (the default None is not validated), so
+    # this catches exactly an explicit `"name": null`.
+    @field_validator("name")
+    @classmethod
+    def name_not_null(cls, value):
+        if value is None:
+            raise ValueError("name cannot be null")
+        return value
 
 
 class PersonResponse(BaseModel):
