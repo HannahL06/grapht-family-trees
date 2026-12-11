@@ -131,6 +131,16 @@ def test_endpoint_describes_both_people(family):
     assert body["person_b"] == {"id": ids["Ivy"], "name": "Ivy"}
 
 
+def test_endpoint_reports_generations_to_each_person(family):
+    body = relationship_path(family, "Uma", "Mia").json()
+    depths = {(p["ancestor_name"], p["depth_a"], p["depth_b"]) for p in body["paths"]}
+    # Cora and Hank: Uma's grandparent, Mia's parent. Ada and Bram: three and two up.
+    assert depths == {("Cora", 2, 1), ("Hank", 2, 1), ("Ada", 3, 2), ("Bram", 3, 2)}
+    # direct line: Cora is Eli's parent, so she is one up from Eli and is B herself
+    [direct] = relationship_path(family, "Eli", "Cora").json()["paths"]
+    assert (direct["depth_a"], direct["depth_b"]) == (1, 0)
+
+
 def test_endpoint_unrelated_returns_no_paths(family):
     resp = relationship_path(family, "Uma", "Jon")
     assert resp.status_code == 200
