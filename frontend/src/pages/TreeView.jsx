@@ -17,6 +17,7 @@ import FoldTree from '../components/graph/FoldTree'
 import MemberCard from '../components/MemberCard'
 import MemberFormDialog from '../components/MemberFormDialog'
 import RelationshipPanel from '../components/RelationshipPanel'
+import FamilyView from '../components/graph/FamilyView'
 import TreeGraph from '../components/graph/TreeGraph'
 import TreeToolbar from '../components/TreeToolbar'
 import { AppShell, PlusIcon } from '../components/ui'
@@ -31,9 +32,9 @@ export default function TreeView() {
   const [searchParams] = useSearchParams()
   const [tree, setTree] = useState(null)
   const [error, setError] = useState('')
-  const [view, setView] = useState('graph') // 'graph' | 'tree' | 'fold'
+  const [view, setView] = useState('graph') // 'graph' | 'tree' | 'fold' | 'family'
   const [graphData, setGraphData] = useState(null)
-  const [details, setDetails] = useState(null) // years, for the Drop-down view
+  const [details, setDetails] = useState(null) // years, for Drop-down and Family
   const [selectedId, setSelectedId] = useState(() => searchParams.get('selected'))
   const [detail, setDetail] = useState(null)
   const [version, setVersion] = useState(0) // bump to reload the tree and the selected person
@@ -74,8 +75,9 @@ export default function TreeView() {
   }, [treeId, version])
 
   const folded = view === 'fold'
+  const needsYears = folded || view === 'family'
   useEffect(() => {
-    if (!folded) return
+    if (!needsYears) return
     let cancelled = false
     listPeople(treeId)
       .then((people) => !cancelled && setDetails(people))
@@ -83,7 +85,7 @@ export default function TreeView() {
     return () => {
       cancelled = true
     }
-  }, [treeId, version, folded])
+  }, [treeId, version, needsYears])
 
   // Load the selected person + relatives; ignore replies for an old selection.
   useEffect(() => {
@@ -104,7 +106,8 @@ export default function TreeView() {
     setView(next)
     // a large tree's Tree view opens around whoever was selected
     if (next === 'tree' && focus.large && selectedId) focus.focusOn(selectedId)
-    setSelectedId(null)
+    // the Family view opens on whoever was selected
+    if (next !== 'family') setSelectedId(null)
   }
 
   // Picked in the search box: select them, and bring them into view if the
@@ -200,7 +203,17 @@ export default function TreeView() {
       {/* Clicking a person selects them and pops their card up beside them;
           clicking empty canvas clears the selection (handled in TreeGraph). */}
       <main className="relative min-h-[300px] min-w-0 flex-[999_1_560px] overflow-hidden bg-canvas">
-        {folded ? (
+        {view === 'family' ? (
+          <FamilyView
+            data={graphData}
+            details={details}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            path={highlightedPath}
+          >
+            {memberCard}
+          </FamilyView>
+        ) : folded ? (
           <FoldTree
             data={graphData}
             details={details}
