@@ -97,6 +97,7 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
   const [chosenRoot, setChosenRoot] = useState(null)
   const [open, setOpen] = useState(NONE)
   const [choice, setChoice] = useState(NO_CHOICE)
+  const [up, setUp] = useState(NONE) // whose parents are shown above them
   const [width, setWidth] = useState(0)
   const [pan, setPan] = useState(null) // null until the first card is placed
   const boxRef = useRef(null)
@@ -113,8 +114,8 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
     return keys
   }, [open, rootId])
   const layout = useMemo(
-    () => (family && rootId && width ? layoutFold(family, rootId, { open: openKeys, choice, width }) : null),
-    [family, rootId, openKeys, choice, width],
+    () => (family && rootId && width ? layoutFold(family, rootId, { open: openKeys, choice, width, up }) : null),
+    [family, rootId, openKeys, choice, width, up],
   )
   const pathIds = useMemo(() => new Set(path?.edges.flat() ?? []), [path])
 
@@ -164,37 +165,48 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
       return
     }
     if (!family || !width || shownRef.current === selectedId) return
+    const holds = (u) => u.members.some((m) => m.id === selectedId)
+    /** Pan so the person's box is in the middle of the canvas. */
+    const centreOn = (unit) => {
+      const person = unit.members.find((m) => m.id === selectedId)
+      const { k } = viewRef.current
+      setPan({
+        x: width / 2 - (unit.x + person.x + PERSON_W / 2) * k,
+        y: boxRef.current.clientHeight / 2 - (unit.y + PERSON_H / 2) * k,
+        k,
+      })
+    }
+    const already = layout?.units.find(holds)
+    if (already) {
+      shownRef.current = selectedId
+      centreOn(already)
+      return
+    }
     const found = revealPerson(family, roots, rootId, selectedId)
     if (!found) return
     shownRef.current = selectedId
-    const nextOpen = new Set([...openKeys, ...found.open])
+    // opened first, so these rows get their people ahead of any other
+    const nextOpen = new Set([...found.open, ...openKeys])
     for (const key of found.open) nextOpen.delete(`closed:${key}`)
     const nextChoice = new Map(choice)
     for (const key of found.shown) nextChoice.set(key, true)
-    const unit = layoutFold(family, found.rootId, { open: nextOpen, choice: nextChoice, width }).units.find(
-      (u) => u.key === found.key,
-    )
-    const person = unit.members.find((m) => m.id === selectedId)
+    const unit = layoutFold(family, found.rootId, { open: nextOpen, choice: nextChoice, width, up }).units.find(holds)
     setChosenRoot(found.rootId)
     setOpen(nextOpen)
     setChoice(nextChoice)
-    const height = boxRef.current.clientHeight
-    const { k } = viewRef.current
-    setPan({
-      x: width / 2 - (unit.x + person.x + PERSON_W / 2) * k,
-      y: height / 2 - (unit.y + PERSON_H / 2) * k,
-      k,
-    })
-  }, [selectedId, family, width, roots, rootId, openKeys, choice])
+    if (unit) centreOn(unit)
+  }, [selectedId, family, width, roots, rootId, openKeys, choice, up, layout])
 
   /** Apply a fold or unfold, keeping the clicked unit or arrow still on screen. */
-  function change(find, nextOpen, nextChoice) {
+  function change(find, nextOpen, nextChoice, nextUp = up) {
     const before = find(layout)
     const keys = new Set(nextOpen)
     if (keys.has(`closed:${rootId}`)) keys.delete(rootId)
-    const after = find(layoutFold(family, rootId, { open: keys, choice: nextChoice, width }))
+    const after = find(layoutFold(family, rootId, { open: keys, choice: nextChoice, width, up: nextUp }))
     setOpen(nextOpen)
     setChoice(nextChoice)
+    setUp(nextUp)
+    if (!after) return
     setPan({ x: view.x + (before.x - after.x) * view.k, y: view.y + (before.y - after.y) * view.k, k: view.k })
   }
 
@@ -220,6 +232,13 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
     const next = new Map(choice)
     for (const key of keys) next.set(key, !shown)
     change((l) => l.units.find((u) => u.key === parentKey), openKeys, next)
+  }
+
+  /** Show or hide the parents of someone who married in. */
+  function toggleParents(key) {
+    const next = new Set(up)
+    if (!next.delete(key)) next.add(key)
+    change((l) => l.ups.find((a) => a.key === key), openKeys, choice, next)
   }
 
   function pick(id) {
@@ -299,13 +318,27 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
                 key={l.key}
                 d={
                   `M${l.x1} ${l.y1}V${l.midY}H${l.x2}V${l.y2}` +
-                  (l.childX === undefined ? '' : `M${l.x2} ${l.childY - 7}H${l.childX}V${l.childY}`)
+                  (l.childX === undefined ? '' : `M${l.x2} ${l.hookY}H${l.childX}V${l.childY}`)
                 }
                 fill="none"
                 strokeWidth="1.5"
                 className="stroke-edge"
               />
             ))}
+            {/* relatives whose one box is elsewhere */}
+            {layout.crosses.map((c) => {
+              const lit = c.people.includes(selectedId)
+              return (
+                <path
+                  key={c.key}
+                  d={c.d}
+                  fill="none"
+                  strokeWidth={lit ? 2.5 : 1.5}
+                  opacity={c.divorced ? 0.65 : 1}
+                  className={lit ? 'stroke-accent' : c.kind === 'marriage' ? 'stroke-married' : 'stroke-edge'}
+                />
+              )
+            })}
             {layout.marriages.map((m) => (
               <g key={m.key} opacity={m.divorced ? 0.65 : 1}>
                 <path d={`M${m.x1} ${m.y}H${m.x2}`} fill="none" strokeWidth="1.5" className="stroke-married" />
@@ -346,6 +379,39 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
               <Chevron up={a.shown} size={14} />
             </button>
           ))}
+          {/* upward: the parents of someone who married in. A stemmed arrow, so
+              it does not read as one of the children's fold arrows. */}
+          {layout.ups.map((a) => {
+            const label = `${a.shown ? 'Hide' : 'Show'} the parents of ${a.name}`
+            return (
+              <button
+                key={a.key}
+                type="button"
+                data-up={a.name}
+                aria-expanded={a.shown}
+                aria-label={label}
+                title={label}
+                onClick={() => toggleParents(a.key)}
+                className="absolute flex h-5 w-7 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center bg-transparent text-muted hover:text-accent"
+                style={{ left: a.x, top: a.y }}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  className={a.shown ? 'rotate-180' : ''}
+                >
+                  <path d="M12 19V5M6 11l6-6 6 6" />
+                </svg>
+              </button>
+            )
+          })}
           {/* the name of a child folded away on their own */}
           {layout.stubs.filter((stub) => stub.keys.length === 1).map((stub) => (
             <span
