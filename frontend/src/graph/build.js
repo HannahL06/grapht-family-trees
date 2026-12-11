@@ -89,14 +89,24 @@ const PATH_EDGE_SIZE = 4
  * accent color, its common ancestor (both, for a couple) gets an ink outline
  * and a bigger circle,
  * and everyone and everything else is faded.
+ *
+ * `lineage` (optional) is a chain of person ids, the way back to the person the
+ * view was centred on before; its links are drawn in the accent color. The
+ * person the view is centred on now (`focusId`) gets an ink outline and a
+ * bigger circle, like a common ancestor.
  */
-export function applyTheme(graph, tokens, path = null) {
+export function applyTheme(graph, tokens, path = null, lineage = [], focusId = null) {
+  const trail = new Set()
+  for (let i = 1; i < lineage.length; i++) {
+    trail.add(`${lineage[i - 1]}>${lineage[i]}`)
+    trail.add(`${lineage[i]}>${lineage[i - 1]}`)
+  }
   const pathEdges = new Set((path?.edges ?? []).map(([parent, child]) => `${parent}>${child}`))
   const pathNodes = new Set((path?.edges ?? []).flat())
   const ancestorIds = new Set((path?.ancestors ?? []).map((a) => a.id))
   graph.forEachNode((id, a) => {
     const b = a.shade === 'b'
-    const isAncestor = ancestorIds.has(id)
+    const isAncestor = ancestorIds.has(id) || (!path && id === focusId)
     graph.mergeNodeAttributes(id, {
       color: b ? tokens.nodeB : tokens.nodeA,
       borderColor: isAncestor ? tokens.ink : b ? tokens.lineB : tokens.lineA, // the darker outline
@@ -107,10 +117,11 @@ export function applyTheme(graph, tokens, path = null) {
   graph.forEachEdge((id, a, source, target) => {
     const married = a.relation === 'MARRIED_TO'
     const onPath = pathEdges.has(`${source}>${target}`)
+    const strong = onPath || (!path && trail.has(`${source}>${target}`))
     graph.mergeEdgeAttributes(id, {
-      color: onPath ? tokens.accent : married ? CLEAR : tokens.edge,
-      dashColor: married && !onPath ? tokens.edge : CLEAR,
-      size: onPath ? PATH_EDGE_SIZE : 1.4,
+      color: strong ? tokens.accent : married ? CLEAR : tokens.edge,
+      dashColor: married && !strong ? tokens.edge : CLEAR,
+      size: strong ? PATH_EDGE_SIZE : 1.4,
       opacity: path && !onPath ? FADED : a.divorced ? 0.4 : 1,
     })
   })

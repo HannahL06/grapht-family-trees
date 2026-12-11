@@ -58,7 +58,11 @@ grapht/
 │   │   │   ├── ui/                   # the only place with long Tailwind class lists:
 │   │   │   │                         #   Button, PillToggle, Card, TextField, NavTab,
 │   │   │   │                         #   AppHeader, AppShell, Dialog, icons, ...
-│   │   │   ├── TreeGraph.jsx         # Sigma.js + graphology wrapper component
+│   │   │   ├── graph/                # everything drawn on the tree canvas
+│   │   │   │   ├── TreeGraph.jsx     # Sigma.js + graphology wrapper component
+│   │   │   │   ├── FocusBar.jsx      # Large tree, Tree view: Back, trail, generations, Fit all
+│   │   │   │   ├── FocusChips.jsx    # "↑ 12" / "↓ 57": family out of view, click to re-center
+│   │   │   │   └── BubbleOverview.jsx  # Large tree, Graph view: bubbles and minimap
 │   │   │   ├── TreeToolbar.jsx       # Tree page top bar: name, search, Graph/Tree switch
 │   │   │   ├── MemberCard.jsx        # Details card beside the selected person
 │   │   │   ├── MemberFormDialog.jsx  # Add / edit a member, add a relative
@@ -66,7 +70,12 @@ grapht/
 │   │   │   └── ProtectedRoute.jsx    # Sends logged-out visitors to /login
 │   │   ├── graph/
 │   │   │   ├── build.js              # API data -> graphology graph, colors
-│   │   │   └── layouts.js            # Force and tree layouts
+│   │   │   ├── layouts.js            # Force and tree layouts
+│   │   │   ├── sizing.js             # Circle sizes, overlap, camera framing
+│   │   │   ├── focus.js              # Who is in the focus window (plain functions)
+│   │   │   └── clusters.js           # Dense areas for the bubble overview (plain functions)
+│   │   ├── hooks/
+│   │   │   └── useFocusWindow.js     # Focused person (in the URL), trail, generations
 │   │   ├── pages/
 │   │   │   ├── LandingPage.jsx
 │   │   │   ├── LoginPage.jsx

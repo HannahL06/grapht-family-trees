@@ -270,6 +270,12 @@ Opened by the relationship-calculator button in the top bar. A 288px column (`w-
 - **In the graph:** the selected path's edges are drawn 4px in `accent` (ordinary edges are 1.4px), the common ancestor gets an `ink` outline and a slightly larger circle, and every other person and link is faded to 35%. Nothing is dimmed while no card is selected. Everything is drawn from tokens, in both themes.
 - **Wording** (the frontend's own): "Pick two people.", "Pick two different people.", "Looking…", "No common ancestor found."
 
+### Large trees (decided 2026-12-10)
+No view draws every person of a large tree readably at once, so each view shows less.
+- **Tree view, more than 80 people (`FOCUS_LIMIT`): a focus window.** Only the focused person's ancestors and descendants (3 generations each way by default, 2 to 5), their siblings, and everyone's spouses are drawn, at a zoom where names are readable; the rest of the window is reached by dragging. The focused person has an ink outline and a bigger circle. "↑ 12" above and "↓ 57" below a person count the family out of view; clicking one centers on that person, with the way back drawn in `accent` and people sliding to their new places (not with reduced motion). A bar at the bottom left has Back, the trail, the generation count and "Fit all" (the whole tree, as before). The focused person is in the URL (`?focus=id`), so the browser's Back works. Clicking a person only selects them; their card has "Center on this person". A highlighted relationship path is always kept inside the window.
+- **Graph view, more than 500 people: a bubble overview.** Zoomed out, each dense area (k-means on the layout) is a bubble sized by how many it holds and named after its commonest surname. Clicking one, or zooming in, shows the people, with a minimap at the bottom right that leads back. Selecting someone or a relationship path keeps the people visible.
+- Not built: a couple-based tidy-tree layout (so "Fit all" is still a thin band), branch colors in the Graph view.
+
 ### Open items
 - Login, register, empty states, modals (new tree, delete confirmation), collapse/expand controls and sharing screens are not mocked yet.
 - Decided: every screen uses the one token set above. The Member artboard's light divider (#E3E8EE) is a typo; use `rule` (#D3E6F5) there like everywhere else. The mock-up canvas itself still shows the old Landing and Member values; `design.md` is the source of truth.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { errorMessage } from '../api/auth'
 import { getGraph } from '../api/graph'
@@ -11,12 +11,14 @@ import {
 import { createRelationship } from '../api/relationships'
 import { getTree } from '../api/trees'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
+import FocusBar from '../components/graph/FocusBar'
 import MemberCard from '../components/MemberCard'
 import MemberFormDialog from '../components/MemberFormDialog'
 import RelationshipPanel from '../components/RelationshipPanel'
-import TreeGraph from '../components/TreeGraph'
+import TreeGraph from '../components/graph/TreeGraph'
 import TreeToolbar from '../components/TreeToolbar'
 import { AppShell, PlusIcon } from '../components/ui'
+import { useFocusWindow } from '../hooks/useFocusWindow'
 
 const RELATIVE_LABEL = { parent: 'parent', spouse: 'spouse', child: 'child' }
 
@@ -41,6 +43,14 @@ export default function TreeView() {
   // Set once the new person of an add-relative flow exists, so a retry after a
   // failed link doesn't create a second person.
   const createdRef = useRef(null)
+
+  // A large tree's Tree view draws only the people around one person.
+  const keep = useMemo(() => highlightedPath?.edges.flat() ?? [], [highlightedPath])
+  const focus = useFocusWindow(graphData, { active: view === 'tree', keep })
+  const names = useMemo(
+    () => new Map((graphData?.nodes ?? []).map((n) => [n.id, n.name])),
+    [graphData],
+  )
 
   useEffect(() => {
     getTree(treeId)
@@ -76,7 +86,16 @@ export default function TreeView() {
 
   function changeView(next) {
     setView(next)
+    // a large tree's Tree view opens around whoever was selected
+    if (next === 'tree' && focus.large && selectedId) focus.focusOn(selectedId)
     setSelectedId(null)
+  }
+
+  // Picked in the search box: select them, and bring them into view if the
+  // Tree view is showing a window they are not in.
+  function pickPerson(id) {
+    setSelectedId(id)
+    if (focus.window && !focus.window.data.nodes.some((n) => n.id === id)) focus.focusOn(id)
   }
 
   function closeDialog() {
@@ -135,7 +154,7 @@ export default function TreeView() {
       treeName={tree?.name ?? ''}
       view={view}
       onViewChange={changeView}
-      onPick={setSelectedId}
+      onPick={pickPerson}
       calculatorOpen={calculatorOpen}
       onCalculatorToggle={() => setCalculatorOpen((open) => !open)}
     />
@@ -147,7 +166,10 @@ export default function TreeView() {
           clicking empty canvas clears the selection (handled in TreeGraph). */}
       <main className="relative min-h-[300px] min-w-0 flex-[999_1_560px] overflow-hidden bg-canvas">
         <TreeGraph
-          data={graphData}
+          data={focus.window?.data ?? graphData}
+          focus={focus.window?.focus}
+          onFocus={focus.focusOn}
+          names={names}
           view={view}
           selectedId={selectedId}
           onSelect={setSelectedId}
@@ -158,9 +180,27 @@ export default function TreeView() {
               person={loaded.person}
               relatives={loaded.relatives}
               onEdit={() => setDialog({ type: 'edit' })}
+              onCenter={
+                focus.window && focus.window.focus.id !== loaded.person.id
+                  ? () => focus.focusOn(loaded.person.id)
+                  : undefined
+              }
             />
           )}
         </TreeGraph>
+        {view === 'tree' && focus.large && (
+          <FocusBar
+            names={names}
+            trail={focus.trail}
+            onBack={focus.back}
+            generations={focus.generations}
+            onGenerations={focus.setGenerations}
+            showAll={focus.showAll}
+            onShowAll={focus.setShowAll}
+            shown={focus.window?.data.nodes.length ?? names.size}
+            total={names.size}
+          />
+        )}
         {/* Add member: a small button floating in the top-right corner of the canvas,
             right under the user menu in the top bar. */}
         <button
