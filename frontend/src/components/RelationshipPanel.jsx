@@ -81,7 +81,7 @@ export default function RelationshipPanel({ treeId, people, initialA, onHighligh
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
         {paths.map((path, i) => (
           <PathCard
-            key={`${path.ancestor_id}-${path.depth_a}-${path.depth_b}`}
+            key={`${path.ancestors.map((a) => a.id).join('+')}-${path.depth_a}-${path.depth_b}`}
             path={path}
             selected={i === picked}
             onClick={() => setPicked(i === picked ? null : i)}

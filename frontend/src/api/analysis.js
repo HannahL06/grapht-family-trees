@@ -2,8 +2,9 @@ import client from './client'
 
 /**
  * How person B is related to person A (labels say what B is to A):
- * { person_a: {id, name}, person_b: {id, name}, paths: [{ancestor_id, ancestor_name,
+ * { person_a: {id, name}, person_b: {id, name}, paths: [{ancestors: [{id, name}],
  * label, depth_a, depth_b, route_count, edges: [[parent_id, child_id], ...]}] }.
+ * `ancestors` has two entries when the path goes through a married couple.
  * `paths` is empty when they share no ancestor.
  */
 export async function getRelationshipPath(treeId, personA, personB) {

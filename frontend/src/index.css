@@ -31,6 +31,7 @@
   --line-a: #1670c4;
   --line-b: #55a6de;
   --edge: #a9bccd;
+  --married: #5c749e; /* marriage lines in the graph */
 }
 
 [data-theme='dark'] {
@@ -52,6 +53,7 @@
   --line-a: #8cc2f8;
   --line-b: #c3e0fa;
   --edge: #3a4961;
+  --married: #5a76a8;
 }
 
 /* Expose tokens as Tailwind utilities. `inline` makes utilities point at the
@@ -74,6 +76,7 @@
   --color-line-a: var(--line-a);
   --color-line-b: var(--line-b);
   --color-edge: var(--edge);
+  --color-married: var(--married);
 
   --font-sans: 'DM Sans', system-ui, sans-serif;
   /* every heading: page titles, card and dialog titles, the landing headline.

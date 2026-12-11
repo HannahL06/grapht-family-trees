@@ -49,6 +49,12 @@ def family():
                     f"/api/trees/{tree_id}/relationships",
                     json={"person_a_id": ids[parent], "person_b_id": ids[child], "type": "PARENT_OF"},
                 )
+        # Ada and Bram are married, so paths through both merge into one.
+        # Cora and Hank are deliberately not married: they stay separate.
+        client.post(
+            f"/api/trees/{tree_id}/relationships",
+            json={"person_a_id": ids["Ada"], "person_b_id": ids["Bram"], "type": "MARRIED_TO"},
+        )
 
         yield client, tree_id, ids
 
@@ -67,11 +73,11 @@ def relationship_path(family, a, b):
 
 def named(family, body):
     """Swap ids for names in the response's paths so expectations read like
-    the family above."""
+    the family above. A couple's two ancestors read as "Ada & Bram"."""
     _, _, ids = family
     name = {v: k for k, v in ids.items()}
     return {
-        (r["ancestor_name"], r["label"], r["route_count"],
+        (" & ".join(sorted(a["name"] for a in r["ancestors"])), r["label"], r["route_count"],
          frozenset((name[p], name[c]) for p, c in r["edges"]))
         for r in body["paths"]
     }
@@ -81,8 +87,10 @@ def test_endpoint_cousin_marriage_pair(family):
     resp = relationship_path(family, "Eli", "Ivy")
     assert resp.status_code == 200
     assert named(family, resp.json()) == {
-        ("Ada", "1st cousin", 1, frozenset({("Ada", "Cora"), ("Cora", "Eli"), ("Ada", "Dan"), ("Dan", "Ivy")})),
-        ("Bram", "1st cousin", 1, frozenset({("Bram", "Cora"), ("Cora", "Eli"), ("Bram", "Dan"), ("Dan", "Ivy")})),
+        ("Ada & Bram", "1st cousin", 1, frozenset({
+            ("Ada", "Cora"), ("Cora", "Eli"), ("Ada", "Dan"), ("Dan", "Ivy"),
+            ("Bram", "Cora"), ("Bram", "Dan"),
+        })),
     }
 
 
@@ -101,10 +109,10 @@ def test_endpoint_direct_line_plus_other_paths(family):
     assert resp.status_code == 200
     assert named(family, resp.json()) == {
         ("Cora", "grandparent", 1, frozenset({("Cora", "Eli"), ("Eli", "Uma")})),
-        ("Ada", "great-aunt/uncle", 1,
-         frozenset({("Ada", "Dan"), ("Dan", "Ivy"), ("Ivy", "Uma"), ("Ada", "Cora")})),
-        ("Bram", "great-aunt/uncle", 1,
-         frozenset({("Bram", "Dan"), ("Dan", "Ivy"), ("Ivy", "Uma"), ("Bram", "Cora")})),
+        ("Ada & Bram", "great-aunt/uncle", 1, frozenset({
+            ("Ada", "Dan"), ("Dan", "Ivy"), ("Ivy", "Uma"), ("Ada", "Cora"),
+            ("Bram", "Dan"), ("Bram", "Cora"),
+        })),
     }
     # Closest first: the direct line, then the great-aunt paths.
     assert resp.json()["paths"][0]["label"] == "grandparent"
@@ -116,12 +124,16 @@ def test_endpoint_related_two_ways_highlights_only_independent_routes(family):
     results = named(family, resp.json())
     assert {(n, label) for n, label, _, _ in results} == {
         ("Cora", "aunt/uncle"), ("Hank", "aunt/uncle"),
-        ("Ada", "1st cousin once removed"), ("Bram", "1st cousin once removed"),
+        ("Ada & Bram", "1st cousin once removed"),
     }
-    ada = next(r for r in results if r[0] == "Ada")
+    couple = next(r for r in results if r[0] == "Ada & Bram")
     # Via Ivy's side only: the route through Eli and Cora is the aunt path.
-    assert ada[2] == 1
-    assert ada[3] == frozenset({("Ada", "Dan"), ("Dan", "Ivy"), ("Ivy", "Uma"), ("Ada", "Cora"), ("Cora", "Mia")})
+    # One connection through the couple, so the count is 1, not 2.
+    assert couple[2] == 1
+    assert couple[3] == frozenset({
+        ("Ada", "Dan"), ("Dan", "Ivy"), ("Ivy", "Uma"), ("Ada", "Cora"), ("Cora", "Mia"),
+        ("Bram", "Dan"), ("Bram", "Cora"),
+    })
 
 
 def test_endpoint_describes_both_people(family):
@@ -133,9 +145,9 @@ def test_endpoint_describes_both_people(family):
 
 def test_endpoint_reports_generations_to_each_person(family):
     body = relationship_path(family, "Uma", "Mia").json()
-    depths = {(p["ancestor_name"], p["depth_a"], p["depth_b"]) for p in body["paths"]}
+    depths = {(" & ".join(sorted(a["name"] for a in p["ancestors"])), p["depth_a"], p["depth_b"]) for p in body["paths"]}
     # Cora and Hank: Uma's grandparent, Mia's parent. Ada and Bram: three and two up.
-    assert depths == {("Cora", 2, 1), ("Hank", 2, 1), ("Ada", 3, 2), ("Bram", 3, 2)}
+    assert depths == {("Cora", 2, 1), ("Hank", 2, 1), ("Ada & Bram", 3, 2)}
     # direct line: Cora is Eli's parent, so she is one up from Eli and is B herself
     [direct] = relationship_path(family, "Eli", "Cora").json()["paths"]
     assert (direct["depth_a"], direct["depth_b"]) == (1, 0)
@@ -166,10 +178,10 @@ def test_endpoint_label_uses_person_b_gender(family):
 
 
 def test_endpoint_parent_in_a_cousin_marriage_is_also_a_cousin(family):
-    """Eli is Uma's father, and also her 1st cousin once removed through Ada
-    and Bram (her mother Ivy is his cousin). Closest path first."""
+    """Eli is Uma's father, and also her 1st cousin once removed through the
+    married couple Ada and Bram (her mother Ivy is his cousin). Closest path first."""
     labels = [p["label"] for p in relationship_path(family, "Uma", "Eli").json()["paths"]]
-    assert labels == ["parent", "1st cousin once removed", "1st cousin once removed"]
+    assert labels == ["parent", "1st cousin once removed"]  # Ada and Bram merged
 
 
 def test_endpoint_same_person_rejected(family):

@@ -1,4 +1,4 @@
-import { PencilIcon } from './ui'
+import { Button, PencilIcon } from './ui'
 
 const GENDER = { male: 'Male', female: 'Female' }
 
@@ -20,7 +20,7 @@ const dash = (v) => (v === null || v === undefined || v === '' ? '—' : v)
  * notes, and each marriage); the pencil opens the edit form with these
  * values filled in.
  */
-export default function MemberCard({ person, relatives, onEdit }) {
+export default function MemberCard({ person, relatives, onEdit, onCenter }) {
   const spouses = [...relatives.spouses].sort(
     (a, b) =>
       Number(a.divorced) - Number(b.divorced) || (a.marriage_year ?? 0) - (b.marriage_year ?? 0),
@@ -43,6 +43,11 @@ export default function MemberCard({ person, relatives, onEdit }) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto py-3 pr-[18px] pl-[18px]">
+        {onCenter && (
+          <Button variant="soft" className="mb-3 w-full" onClick={onCenter}>
+            Center on this person
+          </Button>
+        )}
         <div className="grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-2 text-sm">
           <Row label="Gender">{dash(GENDER[person.gender])}</Row>
           <Row label="Born">{dash(person.birth_year)}</Row>

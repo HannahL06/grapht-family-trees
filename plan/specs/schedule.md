@@ -15,7 +15,7 @@ Hours are the real unit; week numbers are projections that slide with actual pac
 | 5 Testing & deploy | 5.1 (1) 5.2 (1) 5.3 (0.5) 5.4 (2) 5.x (1.5) 5.5 (2) 5.6 (2.5) 5.7 (3) | 13.5 | ~89.5 | 26–29 |
 | 6 Buffer / write-up | 6.1 slipped work, 6.2 write-up support | 6–12 | ~95.5–101.5 | 30–33 |
 
-**Not in the totals:** 6.3–6.9 are optional features (custom fields ~3, field templates 2–3, starter templates 1–2, bulk add 3–4, voice/AI tree 12–20, home person and invite by email not estimated; ~21–32+ hrs in all) and 6.10 is the backlog. They only happen with time left after Phase 6's buffer.
+**Not in the totals:** 6.3–6.9 are optional features (custom fields ~3, field templates 2–3, starter templates 1–2, bulk add 3–4, voice/AI tree 12–20, home person and invite by email not estimated; ~21–32+ hrs in all) and 6.10 is the backlog. Also optional and outside the totals: **4.4a 3D Explore view (~4 hrs)**, added 2026-12-09. They only happen with time left after Phase 6's buffer.
 
 **Projected finish: ~week 30–32 at 3 hrs/week** (recent pace has been closer to 6 hrs/week, which would finish much sooner). Estimates include reviewing and testing agent output; they are guesses until real pace data accumulates.
 
