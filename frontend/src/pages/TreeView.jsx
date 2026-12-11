@@ -6,12 +6,14 @@ import {
   createPerson,
   deletePerson,
   getRelatives,
+  listPeople,
   saveMemberEdit,
 } from '../api/people'
 import { createRelationship } from '../api/relationships'
 import { getTree } from '../api/trees'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
 import FocusBar from '../components/graph/FocusBar'
+import FoldTree from '../components/graph/FoldTree'
 import MemberCard from '../components/MemberCard'
 import MemberFormDialog from '../components/MemberFormDialog'
 import RelationshipPanel from '../components/RelationshipPanel'
@@ -29,8 +31,9 @@ export default function TreeView() {
   const [searchParams] = useSearchParams()
   const [tree, setTree] = useState(null)
   const [error, setError] = useState('')
-  const [view, setView] = useState('graph') // 'graph' | 'tree'
+  const [view, setView] = useState('graph') // 'graph' | 'tree' | 'fold'
   const [graphData, setGraphData] = useState(null)
+  const [details, setDetails] = useState(null) // years, for the Drop-down view
   const [selectedId, setSelectedId] = useState(() => searchParams.get('selected'))
   const [detail, setDetail] = useState(null)
   const [version, setVersion] = useState(0) // bump to reload the tree and the selected person
@@ -69,6 +72,18 @@ export default function TreeView() {
       cancelled = true
     }
   }, [treeId, version])
+
+  const folded = view === 'fold'
+  useEffect(() => {
+    if (!folded) return
+    let cancelled = false
+    listPeople(treeId)
+      .then((people) => !cancelled && setDetails(people))
+      .catch((err) => !cancelled && setError(errorMessage(err)))
+    return () => {
+      cancelled = true
+    }
+  }, [treeId, version, folded])
 
   // Load the selected person + relatives; ignore replies for an old selection.
   useEffect(() => {
@@ -167,35 +182,49 @@ export default function TreeView() {
     />
   )
 
+  const memberCard = loaded && (
+    <MemberCard
+      person={loaded.person}
+      relatives={loaded.relatives}
+      onEdit={() => setDialog({ type: 'edit' })}
+      onCenter={
+        focus.window && focus.window.focus.id !== loaded.person.id
+          ? () => focus.focusOn(loaded.person.id)
+          : undefined
+      }
+    />
+  )
+
   return (
     <AppShell fill toolbar={toolbar}>
       {/* Clicking a person selects them and pops their card up beside them;
           clicking empty canvas clears the selection (handled in TreeGraph). */}
       <main className="relative min-h-[300px] min-w-0 flex-[999_1_560px] overflow-hidden bg-canvas">
-        <TreeGraph
-          data={focus.window?.data ?? graphData}
-          focus={focus.window?.focus}
-          onFocus={focus.focusOn}
-          names={names}
-          search={search}
-          view={view}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          path={highlightedPath}
-        >
-          {loaded && (
-            <MemberCard
-              person={loaded.person}
-              relatives={loaded.relatives}
-              onEdit={() => setDialog({ type: 'edit' })}
-              onCenter={
-                focus.window && focus.window.focus.id !== loaded.person.id
-                  ? () => focus.focusOn(loaded.person.id)
-                  : undefined
-              }
-            />
-          )}
-        </TreeGraph>
+        {folded ? (
+          <FoldTree
+            data={graphData}
+            details={details}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            path={highlightedPath}
+          >
+            {memberCard}
+          </FoldTree>
+        ) : (
+          <TreeGraph
+            data={focus.window?.data ?? graphData}
+            focus={focus.window?.focus}
+            onFocus={focus.focusOn}
+            names={names}
+            search={search}
+            view={view}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            path={highlightedPath}
+          >
+            {memberCard}
+          </TreeGraph>
+        )}
         {view === 'tree' && focus.large && (
           <FocusBar
             names={names}
