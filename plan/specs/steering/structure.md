@@ -62,7 +62,7 @@ grapht/
 │   │   │   │   ├── TreeGraph.jsx     # Sigma.js + graphology wrapper component
 │   │   │   │   ├── FocusBar.jsx      # Large tree, Tree view: Back, trail, generations, Fit all
 │   │   │   │   ├── FocusChips.jsx    # "↑ 12" / "↓ 57": family out of view, click to re-center
-│   │   │   │   └── BubbleOverview.jsx  # Large tree, Graph view: bubbles and minimap
+│   │   │   │   └── BubbleMap.jsx       # Large tree, Graph view: nested bubbles and people
 │   │   │   ├── TreeToolbar.jsx       # Tree page top bar: name, search, Graph/Tree switch
 │   │   │   ├── MemberCard.jsx        # Details card beside the selected person
 │   │   │   ├── MemberFormDialog.jsx  # Add / edit a member, add a relative
@@ -73,7 +73,7 @@ grapht/
 │   │   │   ├── layouts.js            # Force and tree layouts
 │   │   │   ├── sizing.js             # Circle sizes, overlap, camera framing
 │   │   │   ├── focus.js              # Who is in the focus window (plain functions)
-│   │   │   └── clusters.js           # Dense areas for the bubble overview (plain functions)
+│   │   │   └── clusters.js           # Nested groups of a large tree and their map positions (plain functions)
 │   │   ├── hooks/
 │   │   │   └── useFocusWindow.js     # Focused person (in the URL), trail, generations
 │   │   ├── pages/

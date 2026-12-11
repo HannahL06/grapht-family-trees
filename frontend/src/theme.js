@@ -56,6 +56,7 @@ export function readTokens() {
     ink: get('--ink'),
     accent: get('--accent'),
     onNode: get('--on-node'),
+    onAccent: get('--on-accent'),
     muted: get('--muted'),
     page: get('--page'),
     card: get('--card'),

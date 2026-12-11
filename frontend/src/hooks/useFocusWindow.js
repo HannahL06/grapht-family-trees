@@ -19,7 +19,7 @@ export function useFocusWindow(data, { active, keep }) {
   const [params, setParams] = useSearchParams()
   const location = useLocation()
   const navigate = useNavigate()
-  const [generations, setGenerations] = useState(3)
+  const [generations, setGenerations] = useState(2)
   const [showAll, setShowAll] = useState(false)
 
   const large = (data?.nodes.length ?? 0) > FOCUS_LIMIT

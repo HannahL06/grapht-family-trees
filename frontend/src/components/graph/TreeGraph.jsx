@@ -5,11 +5,11 @@ import { layerDashed, layerPlain, pathLine, pathStep, sdfCircle } from 'sigma/re
 import { animateNodes } from 'sigma/utils'
 import { useEffect, useRef, useState } from 'react'
 import { applyTheme, buildGraph, readPositions } from '../../graph/build'
-import { clusterGraph } from '../../graph/clusters'
+import { buildMap } from '../../graph/clusters'
 import { applyTreeLayout, startForceLayout } from '../../graph/layouts'
 import { FOCUS_SIZE, MAX_SIZE, frameFocus, separate, tightenView } from '../../graph/sizing'
 import { useTokens } from '../../theme'
-import BubbleOverview from './BubbleOverview'
+import BubbleMap from './BubbleMap'
 import FocusChips from './FocusChips'
 
 const CLEAR = 'rgba(0,0,0,0)'
@@ -23,8 +23,12 @@ const ELBOW_PATH = pathStep({ orientation: 'vertical' })
 // circle is at least this big (rendered radius in pixels); zoom in to read
 // the names of a very large tree.
 const LABEL_MIN_RADIUS = 18
-// Bigger trees than this show bubbles in the zoomed-out Graph view.
-const OVERVIEW_LIMIT = 500
+// Bigger trees than this are a map of bubbles in the Graph view.
+const MAP_LIMIT = 500
+// there, people are smaller than usual and still get a name
+const MAP_LABEL_RADIUS = 12
+// For large trees, zooming and gliding are gentler (the second value of each is Sigma's own)
+const GENTLE_ZOOMING = { zoomingRatio: [1.2, 1.7], inertiaRatio: [1, 3] }
 const SLIDE_MS = 450 // how long people take to move when the focus changes
 const SELECTED_GROWTH = 3 // a selected node is drawn this much bigger
 const ANCESTOR_GROWTH = 4 // so is the common ancestor of a highlighted relationship path
@@ -59,7 +63,8 @@ function placeOverlay(sigma, { card, ring }, id) {
   }
   const a = graph.getNodeAttributes(id)
   const p = sigma.graphToViewport({ x: a.x, y: a.y })
-  const radius = a.size + SELECTED_GROWTH + 3 // node radius + ring gap
+  // node radius + ring gap, in screen pixels (on the bubble map, sizes carry the zoom)
+  const radius = a.size / (a.zoom ?? 1) + SELECTED_GROWTH + 3
   ring.style.display = 'block'
   ring.style.width = ring.style.height = `${radius * 2}px`
   ring.style.transform = `translate(${p.x - radius}px, ${p.y - radius}px)`
@@ -88,7 +93,7 @@ export default function TreeGraph({
   children,
 }) {
   const [sigmaInstance, setSigmaInstance] = useState(null) // for the overlays
-  const [overview, setOverview] = useState(null) // {data, clusters, links} of a large tree
+  const [bubbles, setBubbles] = useState(null) // {data, map} of a large tree
   const containerRef = useRef(null)
   const cardRef = useRef(null)
   const ringRef = useRef(null)
@@ -151,13 +156,16 @@ export default function TreeGraph({
           {
             borderColor: { attribute: 'borderColor', defaultValue: CLEAR },
             size: (a, s) =>
-              a.size + (s.isHighlighted ? SELECTED_GROWTH : s.isHovered ? 2 : 0) + (a.isAncestor ? ANCESTOR_GROWTH : 0),
+              a.size +
+              ((s.isHighlighted ? SELECTED_GROWTH : s.isHovered ? 2 : 0) + (a.isAncestor ? ANCESTOR_GROWTH : 0)) *
+                (a.zoom ?? 1),
             opacity: { attribute: 'opacity', defaultValue: 1 },
+            visibility: { attribute: 'visibility', defaultValue: 'visible' },
             // the name sits inside the circle, in a dark color that reads on both node fills
             labelPosition: 'over',
-            labelColor: () => tokensNow().onNode,
+            labelColor: (a) => a.labelColor ?? tokensNow().onNode,
             // the name shrinks a little in tight spots so it stays inside its circle
-            labelSize: (a) => Math.min(12, Math.max(8, a.size * 0.45)),
+            labelSize: (a) => a.labelSize ?? Math.min(12, Math.max(8, a.size * 0.45)),
             labelVisibility: 'auto',
             backdropVisibility: 'hidden',
           },
@@ -167,6 +175,7 @@ export default function TreeGraph({
           {
             size: { attribute: 'size', defaultValue: 1.4 },
             opacity: { attribute: 'opacity', defaultValue: 1 },
+            visibility: { attribute: 'visibility', defaultValue: 'visible' },
             dashColor: { attribute: 'dashColor', defaultValue: CLEAR },
             path: { attribute: 'path', defaultValue: LINE_PATH.name },
           },
@@ -243,6 +252,10 @@ export default function TreeGraph({
       sigma.setCustomBBox(viewRef.current.bbox)
     }
     sigma.setSetting('labelRenderedSizeThreshold', LABEL_MIN_RADIUS)
+    const gentle = () => {
+      for (const [name, [soft]] of Object.entries(GENTLE_ZOOMING)) sigma.setSetting(name, soft)
+    }
+    for (const [name, [, usual]] of Object.entries(GENTLE_ZOOMING)) sigma.setSetting(name, usual)
     highlightedRef.current = null
 
     lastViewRef.current = shown
@@ -255,14 +268,9 @@ export default function TreeGraph({
       sigma.getCamera().reset({ duration: 300 })
     }
 
-    const names = new Map(data.nodes.map((n) => [n.id, n.name]))
-    const summarize = () => {
-      if (view !== 'graph' || graph.order <= OVERVIEW_LIMIT) return
-      setOverview({ data, ...clusterGraph(graph, names) })
-    }
-
     let stop = () => {}
     if (focus) {
+      gentle()
       applyTreeLayout(graph)
       // lay the window out around the focused person, at (0, 0)
       const origin = { ...graph.getNodeAttributes(focus.id) }
@@ -281,15 +289,24 @@ export default function TreeGraph({
       })
       sigma.refresh()
       if (slide && !still) stop = animateNodes(graph, targets, { duration: SLIDE_MS })
+    } else if (view === 'graph' && graph.order > MAP_LIMIT) {
+      // a large tree: everyone gets a fixed spot inside nested bubbles, which
+      // BubbleMap draws; no force layout
+      const map = buildMap(data)
+      graph.updateEachNodeAttributes((id, a) => ({ ...a, ...map.positions.get(id) }))
+      const { x, y, r } = map.root
+      sigma.setCustomBBox({ x: [x - r, x + r], y: [y - r, y + r] })
+      if (refit) sigma.getCamera().setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 })
+      sigma.refresh()
+      sigma.setSetting('labelRenderedSizeThreshold', MAP_LABEL_RADIUS)
+      gentle()
+      setBubbles({ data, map })
     } else if (view === 'tree') {
       applyTreeLayout(graph)
       sigma.refresh()
       if (refit) fit()
     } else {
-      stop = startForceLayout(graph, () => {
-        if (refit) fit()
-        summarize()
-      })
+      stop = startForceLayout(graph, refit ? fit : undefined)
     }
     applyHighlight(sigma, selectedRef.current, highlightedRef)
     return stop
@@ -320,7 +337,8 @@ export default function TreeGraph({
     applyHighlight(sigma, selectedId, highlightedRef)
 
     const graph = sigma.getGraph()
-    if (selectedId && graph.hasNode(selectedId)) {
+    // (on the bubble map of a large tree, BubbleMap does the scrolling)
+    if (selectedId && graph.hasNode(selectedId) && !graph.getNodeAttribute(selectedId, 'visibility')) {
       const a = graph.getNodeAttributes(selectedId)
       const p = sigma.graphToViewport({ x: a.x, y: a.y })
       const { width, height } = sigma.getDimensions()
@@ -337,13 +355,13 @@ export default function TreeGraph({
       {sigmaInstance && focus && (
         <FocusChips sigma={sigmaInstance} chips={focus.chips} names={names} onFocus={onFocus} />
       )}
-      {sigmaInstance && view === 'graph' && overview?.data === data && (
-        <BubbleOverview
+      {sigmaInstance && view === 'graph' && bubbles?.data === data && (
+        <BubbleMap
           sigma={sigmaInstance}
-          clusters={overview.clusters}
-          links={overview.links}
-          total={data.nodes.length}
-          suppressed={Boolean(selectedId || path)}
+          map={bubbles.map}
+          selectedId={selectedId}
+          path={path}
+          onClear={() => onSelect(null)}
         />
       )}
       {/* selection ring: ink outline around the selected person */}
