@@ -55,6 +55,7 @@ User stories organized by feature area. These define what the app must do from a
 - As a tree viewer or editor, I want to select any two people and find out how they are related, so that I can understand connections in the family.
 - As a tree viewer or editor, I want to see ALL distinct relationship paths between two people (not just one), so that I can understand pedigree collapse and intermarriage in dense family trees.
 - As a tree viewer or editor, I want relationship labels to use full precise terms (e.g., "2nd cousin once removed") so that the output is meaningful.
+- As a tree viewer or editor, I want each relationship path to light up in the graph, so that I can see exactly which people connect the two.
 
 ---
 

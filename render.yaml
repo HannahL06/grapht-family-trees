@@ -1,4 +1,19 @@
-# Render Blueprint: two separate services.
+# NOT CONNECTED TO A RENDER BLUEPRINT: Render does not read this file.
+# The live settings are in the Render dashboard; this file documents them.
+# Keep the two in sync: when you change a setting in the dashboard, change it
+# here too.
+#
+# Why keep it: it is the only written record of settings that are easy to lose
+# and that the app breaks without (the /api/* rewrite, the index.html fallback,
+# build commands, runtime versions, which env vars are secrets). It is enough
+# to rebuild the services by hand, or to create a Blueprint from later.
+# Why no Blueprint yet: two services with rarely-changed settings, and the
+# hosting choice may still change (see plan/deployment-research.md), so the
+# dashboard is simpler for now. Revisit when adding a staging copy, PR preview
+# environments or more services. A Blueprint makes this file the source of
+# truth and overwrites dashboard settings that differ on each sync.
+#
+# Two separate services:
 #   grapht-api  the FastAPI backend (Python web service)
 #   grapht      the React frontend (static site)
 #
@@ -11,10 +26,18 @@ services:
   - type: web
     name: grapht-api
     runtime: python
+    # Deploy pushes to the production branch, and only after the GitHub CI
+    # checks on that commit pass. main is for integration; nothing there goes live.
+    branch: production
+    autoDeployTrigger: checksPass
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /
+    # Runs a trivial Neo4j query, so a deploy that can't reach the database
+    # fails instead of going live. (`/` only shows the process is up.)
+    # Set this in the dashboard only once /api/health is deployed; before
+    # that, every deploy would fail its health check.
+    healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
@@ -31,6 +54,8 @@ services:
   - type: web
     name: grapht
     runtime: static
+    branch: production
+    autoDeployTrigger: checksPass
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist

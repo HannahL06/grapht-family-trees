@@ -74,26 +74,42 @@ export function readPositions(graph) {
   return positions
 }
 
+// How faded the people and links outside a highlighted path are drawn.
+const FADED = 0.35
+const PATH_EDGE_SIZE = 4
+
 /**
  * Paint the graph with the current design tokens. Sigma draws on a canvas
  * and can't use CSS, so colors are written onto the nodes/edges themselves.
  * Parent edges are solid. Marriages are dashed (the plain layer is hidden,
  * the dashed layer shown); a divorced marriage is also faded.
+ *
+ * `path` (optional) is one relationship path from the API: {ancestor_id,
+ * edges: [[parent_id, child_id], ...]}. Its edges are drawn thick in the
+ * accent color, its common ancestor gets an ink outline and a bigger circle,
+ * and everyone and everything else is faded.
  */
-export function applyTheme(graph, tokens) {
+export function applyTheme(graph, tokens, path = null) {
+  const pathEdges = new Set((path?.edges ?? []).map(([parent, child]) => `${parent}>${child}`))
+  const pathNodes = new Set((path?.edges ?? []).flat())
   graph.forEachNode((id, a) => {
     const b = a.shade === 'b'
+    const isAncestor = Boolean(path) && id === path.ancestor_id
     graph.mergeNodeAttributes(id, {
       color: b ? tokens.nodeB : tokens.nodeA,
-      borderColor: b ? tokens.lineB : tokens.lineA, // the darker outline
+      borderColor: isAncestor ? tokens.ink : b ? tokens.lineB : tokens.lineA, // the darker outline
+      isAncestor,
+      opacity: path && !pathNodes.has(id) ? FADED : 1,
     })
   })
-  graph.forEachEdge((id, a) => {
+  graph.forEachEdge((id, a, source, target) => {
     const married = a.relation === 'MARRIED_TO'
+    const onPath = pathEdges.has(`${source}>${target}`)
     graph.mergeEdgeAttributes(id, {
-      color: married ? CLEAR : tokens.edge,
-      dashColor: married ? tokens.edge : CLEAR,
-      opacity: a.divorced ? 0.4 : 1,
+      color: onPath ? tokens.accent : married ? CLEAR : tokens.edge,
+      dashColor: married && !onPath ? tokens.edge : CLEAR,
+      size: onPath ? PATH_EDGE_SIZE : 1.4,
+      opacity: path && !onPath ? FADED : a.divorced ? 0.4 : 1,
     })
   })
 }

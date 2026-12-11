@@ -1,9 +1,10 @@
 import uuid
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app.core.db import run_query
+from app.core.db import read_query, run_in_transaction, run_query
 from app.core.dependencies import get_current_user, require_tree_access
 
 router = APIRouter()
@@ -25,7 +26,7 @@ class TreeResponse(BaseModel):
 
 
 def _member_count(tree_id: str) -> int:
-    rows = run_query(
+    rows = read_query(
         "MATCH (p:Person {tree_id: $tree_id}) RETURN count(p) AS c", {"tree_id": tree_id}
     )
     return rows[0]["c"]
@@ -43,7 +44,7 @@ def create_tree(body: TreeCreate, current_user: dict = Depends(get_current_user)
 
 @router.get("/trees", response_model=list[TreeResponse])
 def list_trees(current_user: dict = Depends(get_current_user)):
-    return run_query(
+    return read_query(
         "MATCH (t:Tree {owner_id: $owner_id}) "
         "OPTIONAL MATCH (p:Person {tree_id: t.id}) "
         "RETURN t.id AS id, t.name AS name, t.owner_id AS owner_id, "
@@ -70,8 +71,40 @@ def update_tree(body: TreeUpdate, tree: dict = Depends(require_tree_access)):
 
 @router.delete("/trees/{tree_id}", status_code=204)
 def delete_tree(tree: dict = Depends(require_tree_access)):
-    # Two separate deletes: DETACH DELETE on a node from an OPTIONAL MATCH
-    # that found nothing would try to delete a null value, which Neo4j
-    # rejects — so people and the tree itself are deleted in separate steps.
-    run_query("MATCH (p:Person {tree_id: $tree_id}) DETACH DELETE p", {"tree_id": tree["id"]})
-    run_query("MATCH (t:Tree {id: $tree_id}) DETACH DELETE t", {"tree_id": tree["id"]})
+    # People first, then the tree, in one transaction: if either step fails,
+    # neither happens, so a tree is never left half-deleted (still listed,
+    # but with its people gone).
+    params = {"tree_id": tree["id"]}
+
+    def delete_all(run):
+        run("MATCH (p:Person {tree_id: $tree_id}) DETACH DELETE p", params)
+        run("MATCH (t:Tree {id: $tree_id}) DETACH DELETE t", params)
+
+    run_in_transaction(delete_all)
+
+
+@router.get("/trees/{tree_id}/graph")
+def get_graph(tree: dict = Depends(require_tree_access)):
+    """Fetch all people and PARENT_OF/MARRIED_TO edges in a tree, shaped
+    for the graph renderer (Task 2.7). Each edge carries `divorced` (always
+    false for PARENT_OF), `marriage_year` and `divorce_year`.
+
+    Built for large trees (10,000+ people): nodes and edges come back as two
+    lists in a single row (far less per-row overhead than 24,000 rows), and
+    the response is built with JSONResponse, which skips FastAPI's slow
+    per-item jsonable_encoder (~0.6 s per 10,000 people)."""
+    rows = read_query(
+        "CALL () { "
+        "  MATCH (p:Person {tree_id: $tree_id}) "
+        "  RETURN collect({id: p.id, name: p.name}) AS nodes "
+        "} "
+        "CALL () { "
+        "  MATCH (a:Person {tree_id: $tree_id})-[r]->(b:Person {tree_id: $tree_id}) "
+        "  RETURN collect({source: a.id, target: b.id, type: type(r), "
+        "    divorced: coalesce(r.divorced, false), marriage_year: r.marriage_year, "
+        "    divorce_year: r.divorce_year}) AS edges "
+        "} "
+        "RETURN nodes, edges",
+        {"tree_id": tree["id"]},
+    )
+    return JSONResponse({"nodes": rows[0]["nodes"], "edges": rows[0]["edges"]})

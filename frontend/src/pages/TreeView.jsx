@@ -5,7 +5,6 @@ import { getGraph } from '../api/graph'
 import {
   createPerson,
   deletePerson,
-  getPerson,
   getRelatives,
   saveMemberEdit,
 } from '../api/people'
@@ -14,6 +13,7 @@ import { getTree } from '../api/trees'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog'
 import MemberCard from '../components/MemberCard'
 import MemberFormDialog from '../components/MemberFormDialog'
+import RelationshipPanel from '../components/RelationshipPanel'
 import TreeGraph from '../components/TreeGraph'
 import TreeToolbar from '../components/TreeToolbar'
 import { AppShell, PlusIcon } from '../components/ui'
@@ -32,6 +32,9 @@ export default function TreeView() {
   const [selectedId, setSelectedId] = useState(() => searchParams.get('selected'))
   const [detail, setDetail] = useState(null)
   const [version, setVersion] = useState(0) // bump to reload the tree and the selected person
+  const [calculatorOpen, setCalculatorOpen] = useState(false)
+  // the relationship path picked in the calculator, drawn highlighted in the tree
+  const [highlightedPath, setHighlightedPath] = useState(null)
   // Which dialog is open: null | {type:'add'} | {type:'edit'} | {type:'delete'}
   // | {type:'relative', kind:'parent'|'spouse'|'child'}
   const [dialog, setDialog] = useState(null)
@@ -60,8 +63,8 @@ export default function TreeView() {
   useEffect(() => {
     if (!selectedId) return
     let cancelled = false
-    Promise.all([getPerson(treeId, selectedId), getRelatives(treeId, selectedId)])
-      .then(([person, relatives]) => !cancelled && setDetail({ person, relatives }))
+    getRelatives(treeId, selectedId)
+      .then((relatives) => !cancelled && setDetail({ person: relatives.person, relatives }))
       .catch(() => !cancelled && setDetail(null))
     return () => {
       cancelled = true
@@ -128,11 +131,13 @@ export default function TreeView() {
 
   const toolbar = (
     <TreeToolbar
-      treeId={treeId}
+      people={graphData?.nodes ?? []}
       treeName={tree?.name ?? ''}
       view={view}
       onViewChange={changeView}
       onPick={setSelectedId}
+      calculatorOpen={calculatorOpen}
+      onCalculatorToggle={() => setCalculatorOpen((open) => !open)}
     />
   )
 
@@ -141,7 +146,13 @@ export default function TreeView() {
       {/* Clicking a person selects them and pops their card up beside them;
           clicking empty canvas clears the selection (handled in TreeGraph). */}
       <main className="relative min-h-[300px] min-w-0 flex-[999_1_560px] overflow-hidden bg-canvas">
-        <TreeGraph data={graphData} view={view} selectedId={selectedId} onSelect={setSelectedId}>
+        <TreeGraph
+          data={graphData}
+          view={view}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          path={highlightedPath}
+        >
           {loaded && (
             <MemberCard
               person={loaded.person}
@@ -168,6 +179,17 @@ export default function TreeView() {
         )}
       </main>
 
+      {/* The relationship calculator: path cards in a column beside the tree. */}
+      {calculatorOpen && (
+        <RelationshipPanel
+          treeId={treeId}
+          people={graphData?.nodes ?? []}
+          initialA={selectedId}
+          onHighlight={setHighlightedPath}
+          onClose={() => setCalculatorOpen(false)}
+        />
+      )}
+
       {dialog?.type === 'add' && (
         <MemberFormDialog
           title="Add member"
@@ -183,6 +205,7 @@ export default function TreeView() {
           spouses={loaded.relatives.spouses}
           onSubmit={submitEdit}
           onAddRelative={(kind) => setDialog({ type: 'relative', kind })}
+          parentCount={loaded.relatives.parents.length}
           onDelete={() => setDialog({ type: 'delete' })}
           onClose={closeDialog}
         />
