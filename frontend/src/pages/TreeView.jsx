@@ -35,6 +35,7 @@ export default function TreeView() {
   const [detail, setDetail] = useState(null)
   const [version, setVersion] = useState(0) // bump to reload the tree and the selected person
   const [calculatorOpen, setCalculatorOpen] = useState(false)
+  const [search, setSearch] = useState('') // what is typed in the search field
   // the relationship path picked in the calculator, drawn highlighted in the tree
   const [highlightedPath, setHighlightedPath] = useState(null)
   // Which dialog is open: null | {type:'add'} | {type:'edit'} | {type:'delete'}
@@ -155,6 +156,12 @@ export default function TreeView() {
       view={view}
       onViewChange={changeView}
       onPick={pickPerson}
+      onQuery={setSearch}
+      searchHint={
+        view === 'graph' && (graphData?.nodes.length ?? 0) > 500
+          ? 'Press Enter to see them on the map'
+          : undefined
+      }
       calculatorOpen={calculatorOpen}
       onCalculatorToggle={() => setCalculatorOpen((open) => !open)}
     />
@@ -170,6 +177,7 @@ export default function TreeView() {
           focus={focus.window?.focus}
           onFocus={focus.focusOn}
           names={names}
+          search={search}
           view={view}
           selectedId={selectedId}
           onSelect={setSelectedId}

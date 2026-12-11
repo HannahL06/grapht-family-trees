@@ -89,6 +89,7 @@ export default function TreeGraph({
   focus = null,
   onFocus,
   names,
+  search = '',
   children,
 }) {
   const [sigmaInstance, setSigmaInstance] = useState(null) // for the overlays
@@ -350,6 +351,8 @@ export default function TreeGraph({
           map={bubbles.map}
           selectedId={selectedId}
           path={path}
+          names={names}
+          search={search}
           onClear={() => onSelect(null)}
         />
       )}

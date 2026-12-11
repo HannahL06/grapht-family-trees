@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Button from '../ui/Button'
 
+// A bubble opens once its radius is this share of the screen's shorter side.
+const OPEN_SHARE = 0.34
 const PERSON_UNITS = 25 // a person's radius on the map (couples sit 70 apart)
 const MIN_PERSON = 3
 const MAX_PERSON = 28 // px
@@ -33,6 +35,16 @@ function pixelsPerUnit(sigma) {
   const a = sigma.graphToViewport({ x: 0, y: 0 })
   const b = sigma.graphToViewport({ x: 1000, y: 0 })
   return Math.hypot(b.x - a.x, b.y - a.y) / 1000
+}
+
+/** How many married couples are wholly inside a bubble. */
+function couplesIn(graph, ids) {
+  const inside = new Set(ids)
+  let couples = 0
+  graph.forEachEdge((edge, a, source, target) => {
+    if (a.relation === 'MARRIED_TO' && inside.has(source) && inside.has(target)) couples += 1
+  })
+  return couples
 }
 
 /** The circles from just under `root` down to `target`, or null if it isn't there. */
@@ -68,21 +80,23 @@ function zoomTo(sigma, circle) {
       (bottom - top) / (height * 0.55),
       (ppu * PERSON_UNITS) / MAX_PERSON, // a couple alone shouldn't fill the screen
     )
+    // but never so far out that the circle closes again
+    scale = Math.min(scale, (circle.r * ppu) / (Math.min(width, height) * OPEN_SHARE * 1.1))
   }
   const at = sigma.viewportToFramedGraph(centre)
   camera.animate({ x: at.x, y: at.y, ratio: camera.ratio * scale }, { duration: 450 })
 }
 
 /**
- * What to draw: closed bubbles, outlines of the open ones, the links between
- * closed bubbles, and the leaf groups whose people are shown. A circle is open
- * if it was clicked (`opened`) or holds a `forced` person (selected, or on a
- * highlighted path). Zooming alone opens nothing.
+ * What to draw at this zoom: closed bubbles, outlines of the open ones, the
+ * links between closed bubbles, and the leaf groups whose people are shown. A
+ * circle opens once it is big on screen (a leaf: only the one in the middle of
+ * the screen), or if it holds a `forced` person (on a highlighted path).
  */
-function survey(sigma, map, opened, forced) {
+function survey(sigma, map, forced) {
   const { width, height } = sigma.getDimensions()
   const ppu = pixelsPerUnit(sigma)
-  const openKeys = new Set(opened.map((c) => c.key))
+  const threshold = Math.min(width, height) * OPEN_SHARE
   const forcedLeaves = new Set(forced.map((id) => map.leafOf.get(id)?.key))
   const holdsForced = (circle) =>
     forcedLeaves.has(circle.key) || circle.children.some(holdsForced)
@@ -93,14 +107,16 @@ function survey(sigma, map, opened, forced) {
 
   const visit = (circle) => {
     const drawn = new Map()
+    const biggest = Math.max(...circle.children.map((c) => c.ids.length))
     circle.children.forEach((child, i) => {
       const { x, y } = sigma.graphToViewport({ x: child.x, y: child.y })
       const r = child.r * ppu
       const forcedOpen = holdsForced(child)
       const onScreen = x + r > 0 && x - r < width && y + r > 0 && y - r < height
       if (!onScreen && !forcedOpen) return
-      const item = { circle: child, x, y, r }
-      if (openKeys.has(child.key) || forcedOpen) {
+      const item = { circle: child, x, y, r, share: child.ids.length / biggest }
+      const middle = Math.hypot(x - width / 2, y - height / 2) < r
+      if (forcedOpen || (r > threshold && (child.children.length || middle))) {
         open.push(item)
         if (child.children.length) visit(child)
         else leaves.add(child)
@@ -112,7 +128,8 @@ function survey(sigma, map, opened, forced) {
     for (const link of circle.links ?? []) {
       const a = drawn.get(link.a)
       const b = drawn.get(link.b)
-      if (a && b) lines.push({ key: `${circle.key}:${link.a}-${link.b}`, a, b })
+      const weight = link.count / circle.links[0].count // the strongest comes first
+      if (a && b) lines.push({ key: `${circle.key}:${link.a}-${link.b}`, a, b, weight })
     }
   }
   if (map.root.children.length) visit(map.root)
@@ -212,24 +229,23 @@ function showPeople(sigma, leaves, ppu) {
 }
 
 /**
- * The Graph view of a large tree, drawn over the canvas: bubbles that open when
- * clicked, until a couple of families are shown as people. Those are framed,
+ * The Graph view of a large tree, drawn over the canvas: bubbles that open as
+ * you zoom in (or click them), until a couple of families are shown as people. Those are framed,
  * everything else is blurred, and one line leads to each bubble they are linked to.
  */
-export default function BubbleMap({ sigma, map, selectedId, path, onClear }) {
+export default function BubbleMap({ sigma, map, selectedId, path, names, search, onClear }) {
   const tick = useCamera(sigma)
   const applied = useRef('')
   const lastWheel = useRef(0)
-  const [opened, setOpened] = useState([]) // the clicked bubble and those around it
-  const [picked, setPicked] = useState(null)
-  // the bubble of someone picked elsewhere opens, and stays open after they are put away
-  if (selectedId !== picked) {
-    setPicked(selectedId)
-    const leaf = map.leafOf.get(selectedId)
-    if (leaf) setOpened(chainTo(map.root, leaf) ?? [])
-  }
-  const forced = [selectedId, ...(path?.edges.flat() ?? [])].filter(Boolean)
-  const view = survey(sigma, map, opened, forced)
+  const [hovered, setHovered] = useState(null) // the key of the bubble under the pointer
+  // the people matching what is typed in the search field (from two letters on)
+  const matches = useMemo(() => {
+    const text = search.trim().toLowerCase()
+    if (text.length < 2) return null
+    return new Set(map.root.ids.filter((id) => names.get(id)?.toLowerCase().includes(text)))
+  }, [search, names, map])
+  const forced = path?.edges.flat() ?? []
+  const view = survey(sigma, map, forced)
 
   // the canvas shows only the people of the open leaves
   useEffect(() => {
@@ -249,33 +265,68 @@ export default function BubbleMap({ sigma, map, selectedId, path, onClear }) {
     const p = sigma.graphToViewport(graph.getNodeAttributes(selectedId))
     const { width, height } = sigma.getDimensions()
     const seen = p.x > 0 && p.y > 0 && p.x < width && p.y < height
-    if (!seen || PERSON_UNITS * pixelsPerUnit(sigma) < 14) zoomTo(sigma, leaf)
+    const open = leaf.r * pixelsPerUnit(sigma) > Math.min(width, height) * OPEN_SHARE
+    if (!seen || !open) zoomTo(sigma, leaf)
   }, [sigma, map, selectedId])
 
-  if (!tick) return null
-  const camera = sigma.getCamera()
+  // zooming or panning away from the selected person puts their card away
+  const watched = useRef(null) // the selected person, once on screen
+  const shown = Boolean(selectedId) && view.leaves.has(map.leafOf.get(selectedId))
+  useEffect(() => {
+    if (shown) watched.current = selectedId
+    else if (selectedId && watched.current === selectedId) {
+      watched.current = null
+      onClear()
+    }
+  })
+
+  // the open bubbles around the middle of the screen, outermost first
+  const openKeys = new Set(view.open.map((o) => o.circle.key))
+  const here = []
+  const mid = sigma.viewportToGraph({ x: view.width / 2, y: view.height / 2 })
+  for (let at = map.root; at; ) {
+    at = at.children.find(
+      (c) => openKeys.has(c.key) && Math.hypot(c.x - mid.x, c.y - mid.y) < c.r,
+    )
+    if (at) here.push(at)
+  }
+
   const openCircle = (circle) => {
-    setOpened(chainTo(map.root, circle) ?? [])
+    setHovered(null)
     zoomTo(sigma, circle)
   }
   const overview = () => {
-    onClear() // a selected person's bubble stays open until they are put away
-    setOpened([])
-    camera.reset({ duration: 450 })
-  }
-  const back = () => {
-    const rest = opened.slice(0, -1)
-    if (!rest.length) return overview()
     onClear()
-    setOpened(rest)
-    zoomTo(sigma, rest.at(-1))
+    sigma.getCamera().reset({ duration: 450 })
   }
+  // go to the first `depth` of the bubbles we are inside
+  const goTo = (depth) => {
+    if (depth <= 0) return overview()
+    onClear()
+    zoomTo(sigma, here[depth - 1])
+  }
+  const back = () => goTo(here.length - 1)
+
+  // Escape goes back a level, unless it is meant for a field or a dialog
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || !here.length) return
+      if (e.target.closest?.('input, textarea, select, dialog, [role="dialog"]')) return
+      back()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  if (!tick) return null
+  const camera = sigma.getCamera()
 
   // the wheel over a bubble zooms toward the pointer, as it does over the canvas
   const wheel = (e) => {
     const now = Date.now()
     if (now - lastWheel.current < 50) return
     lastWheel.current = now
+    setHovered(null) // the bubble moves out from under the pointer
     const box = e.currentTarget.ownerSVGElement.getBoundingClientRect()
     const pointer = { x: e.clientX - box.left, y: e.clientY - box.top }
     const step = sigma.getSetting('zoomingRatio')
@@ -286,11 +337,15 @@ export default function BubbleMap({ sigma, map, selectedId, path, onClear }) {
   // once people are on show, everything around them steps back
   const focused = view.leaves.size > 0
   const frames = [...view.leaves].map((leaf) => ({ leaf, frame: frameOf(sigma, leaf, view.ppu) }))
-  const openKeys = new Set(view.open.map((o) => o.circle.key))
   const links =
     frames.length === 1
       ? connections(sigma, map, frames[0].leaf, frames[0].frame, openKeys, view.width, view.height)
       : []
+
+  const pointed = focused ? null : view.closed.find((c) => c.circle.key === hovered)
+  const joined = new Set(
+    view.lines.flatMap(({ a, b }) => (a === pointed ? [b] : b === pointed ? [a] : [])),
+  )
 
   return (
     <>
@@ -307,30 +362,54 @@ export default function BubbleMap({ sigma, map, selectedId, path, onClear }) {
             )}
           </g>
         ))}
-        {!focused && view.lines.map(({ key, a, b }) => (
-          <line
-            key={key}
-            x1={a.x}
-            y1={a.y}
-            x2={b.x}
-            y2={b.y}
-            strokeWidth="2"
-            className="stroke-edge"
-          />
-        ))}
-        {view.closed.map(({ circle, x, y, r }) => (
+        {!focused &&
+          view.lines.map(({ key, a, b, weight }) => {
+            const own = pointed && (a === pointed || b === pointed)
+            return (
+              <line
+                key={key}
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                strokeWidth={1 + 4 * Math.sqrt(weight)}
+                className={own ? 'stroke-accent' : pointed ? 'stroke-edge opacity-30' : 'stroke-edge'}
+              />
+            )
+          })}
+        {view.closed.map((item) => {
+          const { circle, x, y, r, share } = item
+          const found = matches ? circle.ids.filter((id) => matches.has(id)).length : 0
+          // searching lights up the bubbles with a match; otherwise, pointing at
+          // one lights up those it is joined to
+          const stepsBack = matches ? !found : pointed && item !== pointed && !joined.has(item)
+          const count = matches
+            ? `${found.toLocaleString()} ${found === 1 ? 'match' : 'matches'}`
+            : `${circle.ids.length.toLocaleString()}${r > 40 ? ' people' : ''}`
+          return (
           <g
             key={circle.key}
             role="button"
             tabIndex={0}
             aria-label={`${circle.name}: ${circle.ids.length} people. Open`}
-            className="pointer-events-auto cursor-pointer outline-none [&:focus-visible>circle]:stroke-ink"
+            className={`pointer-events-auto cursor-pointer outline-none [&:focus-visible>circle]:stroke-ink ${stepsBack ? 'opacity-35' : ''}`}
+            onPointerEnter={() => setHovered(circle.key)}
+            onPointerLeave={() => setHovered(null)}
+            onFocus={() => setHovered(circle.key)}
+            onBlur={() => setHovered(null)}
             onClick={() => openCircle(circle)}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && openCircle(circle)}
             onWheel={wheel}
           >
-            <title>{`${circle.name}: ${circle.ids.length} people, around ${circle.hub}`}</title>
-            <circle cx={x} cy={y} r={r} strokeWidth="2.5" className="fill-node-b" />
+            {/* the bigger the group among its neighbors, the deeper its blue */}
+            <circle
+              cx={x}
+              cy={y}
+              r={r}
+              strokeWidth="2.5"
+              className={found ? 'stroke-ink' : undefined}
+              style={{ fill: `color-mix(in srgb, var(--node-a) ${Math.round(share * 70)}%, var(--node-b))` }}
+            />
             {r > 24 && (
               <>
                 <text
@@ -342,12 +421,13 @@ export default function BubbleMap({ sigma, map, selectedId, path, onClear }) {
                   {circle.name}
                 </text>
                 <text x={x} y={y + 13} textAnchor="middle" className="fill-[var(--on-node)] text-xs">
-                  {circle.ids.length.toLocaleString()}
+                  {count}
                 </text>
               </>
             )}
           </g>
-        ))}
+          )
+        })}
       </svg>
 
       {focused && (
@@ -365,6 +445,25 @@ export default function BubbleMap({ sigma, map, selectedId, path, onClear }) {
               </text>
             </g>
           ))}
+          {matches &&
+            frames.flatMap(({ leaf }) =>
+              leaf.ids
+                .filter((id) => matches.has(id))
+                .map((id) => {
+                  const graph = sigma.getGraph()
+                  const at = sigma.graphToViewport(graph.getNodeAttributes(id))
+                  return (
+                    <circle
+                      key={id}
+                      cx={at.x}
+                      cy={at.y}
+                      r={graph.getNodeAttribute(id, 'size') + 5}
+                      strokeWidth="2.5"
+                      className="fill-none stroke-ink"
+                    />
+                  )
+                }),
+            )}
           {links.map(({ target, from, x, y }) => (
             <line
               key={target.key}
@@ -392,20 +491,53 @@ export default function BubbleMap({ sigma, map, selectedId, path, onClear }) {
         </button>
       ))}
 
+      {pointed && (
+        <div
+          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg border border-rule bg-card px-3 py-2 text-[13px] whitespace-nowrap text-muted"
+          style={{ left: pointed.x, top: Math.max(pointed.y - pointed.r - 8, 130) }}
+        >
+          <div className="font-display text-base font-medium text-ink">{pointed.circle.name}</div>
+          <div>
+            {pointed.circle.ids.length.toLocaleString()} people ·{' '}
+            {couplesIn(sigma.getGraph(), pointed.circle.ids).toLocaleString()} couples
+          </div>
+          <div>Around {pointed.circle.hub}. Click to open.</div>
+        </div>
+      )}
+
       <div className="absolute top-4 left-4 flex items-center gap-2">
-        {opened.length > 0 && (
+        {here.length > 0 && (
           <Button variant="soft" className="bg-card" onClick={back}>
             Back
           </Button>
         )}
-        {(opened.length > 1 || camera.ratio < 0.8) && (
-          <Button variant="soft" className="bg-card" onClick={overview}>
-            Overview
-          </Button>
-        )}
-        <p className="pointer-events-none rounded-lg border border-rule bg-card px-3 py-1.5 text-[13px] text-muted">
-          {map.root.ids.length.toLocaleString()} people. Click a bubble to open it.
-        </p>
+        <nav
+          aria-label="Where you are"
+          className="flex items-center gap-1.5 rounded-lg border border-rule bg-card px-3 py-1.5 text-[13px] text-muted"
+        >
+          <button type="button" className="cursor-pointer text-accent" onClick={overview}>
+            Everyone ({map.root.ids.length.toLocaleString()})
+          </button>
+          {here.map((circle, i) => (
+            <span key={circle.key} className="flex items-center gap-1.5">
+              <span aria-hidden="true">›</span>
+              {i < here.length - 1 ? (
+                <button type="button" className="cursor-pointer text-accent" onClick={() => goTo(i + 1)}>
+                  {circle.name}
+                </button>
+              ) : (
+                <span className="text-ink">{circle.name}</span>
+              )}
+            </span>
+          ))}
+          {matches ? (
+            <span className="text-ink">
+              · {matches.size.toLocaleString()} {matches.size === 1 ? 'match' : 'matches'}
+            </span>
+          ) : (
+            !here.length && <span>· Zoom in or click a bubble to open it.</span>
+          )}
+        </nav>
       </div>
     </>
   )
