@@ -197,16 +197,13 @@ function showPeople(sigma, leaves, ppu) {
   const inside = new Set()
   for (const leaf of leaves) for (const id of leaf.ids) inside.add(id)
   const radius = Math.min(MAX_PERSON, Math.max(MIN_PERSON, PERSON_UNITS * ppu)) // px on screen
-  const zoom = Math.sqrt(sigma.getCamera().ratio) // Sigma divides sizes by this
-  const size = radius * zoom
   const labelSize = Math.min(12, Math.max(9, radius * 0.55))
 
   graph.updateEachNodeAttributes((id, a) => ({
     ...a,
     visibility: inside.has(id) ? 'visible' : 'hidden',
-    size: inside.has(id) ? size : a.size,
+    size: inside.has(id) ? radius : a.size,
     labelSize,
-    zoom,
   }))
   graph.updateEachEdgeAttributes((edge, a, source, target) => ({
     ...a,

@@ -53,6 +53,7 @@ export function readTokens() {
     lineA: get('--line-a'),
     lineB: get('--line-b'),
     edge: get('--edge'),
+    married: get('--married'),
     ink: get('--ink'),
     accent: get('--accent'),
     onNode: get('--on-node'),

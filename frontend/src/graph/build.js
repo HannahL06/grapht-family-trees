@@ -1,7 +1,5 @@
 import Graph from 'graphology'
 
-const CLEAR = 'rgba(0,0,0,0)'
-
 /** Stable per-person color group: a person keeps the same color between loads. */
 function shadeOf(id) {
   let h = 0
@@ -79,6 +77,7 @@ const FADED = 0.35
 const PATH_EDGE_SIZE = 4
 
 const DISTANT = 0.35 // opacity of people far from the focused person
+const DIVORCED = 0.65 // faded, but still not mistaken for a parent line
 
 /** The focused person, their parents, siblings, partners and children, and the way back. */
 function closeFamily(graph, id, lineage) {
@@ -104,8 +103,8 @@ function closeFamily(graph, id, lineage) {
 /**
  * Paint the graph with the current design tokens. Sigma draws on a canvas
  * and can't use CSS, so colors are written onto the nodes/edges themselves.
- * Parent edges are solid. Marriages are dashed (the plain layer is hidden,
- * the dashed layer shown); a divorced marriage is also faded.
+ * Parent and marriage edges are both solid and told apart by color; a divorced
+ * marriage is also faded.
  *
  * `path` (optional) is one relationship path from the API: {ancestors: [{id}],
  * edges: [[parent_id, child_id], ...]}. Its edges are drawn thick in the
@@ -149,10 +148,9 @@ export function applyTheme(graph, tokens, path = null, lineage = [], focusId = n
     const strong = onPath || own || (!path && trail.has(`${source}>${target}`))
     const distant = close && !(close.has(source) && close.has(target))
     graph.mergeEdgeAttributes(id, {
-      color: strong ? tokens.accent : married ? CLEAR : tokens.edge,
-      dashColor: married && !strong ? tokens.edge : CLEAR,
+      color: strong ? tokens.accent : married ? tokens.married : tokens.edge,
       size: strong ? PATH_EDGE_SIZE : 1.4,
-      opacity: path && !onPath ? FADED : distant ? DISTANT : a.divorced ? 0.4 : 1,
+      opacity: path && !onPath ? FADED : distant ? DISTANT : a.divorced ? DIVORCED : 1,
     })
   })
 }

@@ -1,7 +1,7 @@
 import Graph from 'graphology'
 import Sigma, { DEFAULT_STYLES } from 'sigma'
 import { layerBorder } from '@sigma/node-border'
-import { layerDashed, layerPlain, pathLine, pathStep, sdfCircle } from 'sigma/rendering'
+import { layerPlain, pathLine, pathStep, sdfCircle } from 'sigma/rendering'
 import { animateNodes } from 'sigma/utils'
 import { useEffect, useRef, useState } from 'react'
 import { applyTheme, buildGraph, readPositions } from '../../graph/build'
@@ -63,8 +63,7 @@ function placeOverlay(sigma, { card, ring }, id) {
   }
   const a = graph.getNodeAttributes(id)
   const p = sigma.graphToViewport({ x: a.x, y: a.y })
-  // node radius + ring gap, in screen pixels (on the bubble map, sizes carry the zoom)
-  const radius = a.size / (a.zoom ?? 1) + SELECTED_GROWTH + 3
+  const radius = a.size + SELECTED_GROWTH + 3 // node radius + ring gap
   ring.style.display = 'block'
   ring.style.width = ring.style.height = `${radius * 2}px`
   ring.style.transform = `translate(${p.x - radius}px, ${p.y - radius}px)`
@@ -136,18 +135,7 @@ export default function TreeGraph({
         },
         edges: {
           paths: [LINE_PATH, ELBOW_PATH],
-          // a style variable the dashed layer reads (set per edge below)
-          variables: { dashColor: { type: 'color', default: CLEAR } },
-          layers: [
-            // body: solid for parent edges (invisible for marriages)
-            layerPlain({ color: { attribute: 'color', default: CLEAR } }),
-            // overlay: dashes for marriages (invisible for parent edges)
-            layerDashed({
-              dashColor: { attribute: 'dashColor', default: CLEAR },
-              dashSize: { value: 7, mode: 'pixels' },
-              gapSize: { value: 5, mode: 'pixels' },
-            }),
-          ],
+          layers: [layerPlain({ color: { attribute: 'color', default: CLEAR } })],
         },
       },
       styles: {
@@ -156,9 +144,7 @@ export default function TreeGraph({
           {
             borderColor: { attribute: 'borderColor', defaultValue: CLEAR },
             size: (a, s) =>
-              a.size +
-              ((s.isHighlighted ? SELECTED_GROWTH : s.isHovered ? 2 : 0) + (a.isAncestor ? ANCESTOR_GROWTH : 0)) *
-                (a.zoom ?? 1),
+              a.size + (s.isHighlighted ? SELECTED_GROWTH : s.isHovered ? 2 : 0) + (a.isAncestor ? ANCESTOR_GROWTH : 0),
             opacity: { attribute: 'opacity', defaultValue: 1 },
             visibility: { attribute: 'visibility', defaultValue: 'visible' },
             // the name sits inside the circle, in a dark color that reads on both node fills
@@ -176,7 +162,6 @@ export default function TreeGraph({
             size: { attribute: 'size', defaultValue: 1.4 },
             opacity: { attribute: 'opacity', defaultValue: 1 },
             visibility: { attribute: 'visibility', defaultValue: 'visible' },
-            dashColor: { attribute: 'dashColor', defaultValue: CLEAR },
             path: { attribute: 'path', defaultValue: LINE_PATH.name },
           },
         ],
@@ -256,6 +241,7 @@ export default function TreeGraph({
       for (const [name, [soft]] of Object.entries(GENTLE_ZOOMING)) sigma.setSetting(name, soft)
     }
     for (const [name, [, usual]] of Object.entries(GENTLE_ZOOMING)) sigma.setSetting(name, usual)
+    sigma.setSetting('zoomToSizeRatioFunction', Math.sqrt) // Sigma's own
     highlightedRef.current = null
 
     lastViewRef.current = shown
@@ -300,6 +286,9 @@ export default function TreeGraph({
       sigma.refresh()
       sigma.setSetting('labelRenderedSizeThreshold', MAP_LABEL_RADIUS)
       gentle()
+      // the map zooms very far in: don't let lines grow with it
+      // (BubbleMap sizes the people itself)
+      sigma.setSetting('zoomToSizeRatioFunction', () => 1)
       setBubbles({ data, map })
     } else if (view === 'tree') {
       applyTreeLayout(graph)
