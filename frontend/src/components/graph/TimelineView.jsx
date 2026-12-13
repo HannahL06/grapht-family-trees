@@ -248,6 +248,15 @@ export default function TimelineView({ data, details, selectedId, onSelect, path
     }
   }
 
+  /** Open every branch, or fold away all the first couple's descendants. */
+  function setAll(shown) {
+    setOverrides(new Map([...family.parents.keys()].map((id) => [id, shown])))
+    setPicking(null)
+    // a selection would keep its own branch open
+    onSelect(null)
+    setPan(null)
+  }
+
   function chooseRoot(id) {
     setChoice({ id, for: wantedKey })
     setPicking(null)
@@ -428,17 +437,17 @@ export default function TimelineView({ data, details, selectedId, onSelect, path
         />
       )}
 
-      {/* open everything, or go back to what fits */}
+      {/* open or fold every branch, or go back to what fits */}
       {layout && (
         <div data-overlay className="absolute bottom-4 left-4 z-10 flex gap-2">
           <Button
             variant="soft"
-            onClick={() => {
-              setOverrides(new Map([...family.parents.keys()].map((id) => [id, true])))
-              setPan(null)
-            }}
+            onClick={() => setAll(true)}
           >
-            Show all
+            Expand all
+          </Button>
+          <Button variant="soft" onClick={() => setAll(false)}>
+            Hide all
           </Button>
           <Button
             variant="soft"
