@@ -645,3 +645,15 @@ Let a tree owner share a tree with someone who hasn't registered yet, by email (
 8. Access logging and API-wide rate limiting: log who read or changed which tree (user id, tree id, action, time; never the tree's contents), and rate-limit the whole API per user, not just login/register (3.8), to spot and slow down scraping.
 9. Field-level encryption for sensitive fields (`notes`, possibly birth details): encrypt in the app with a key kept outside the database (an env var or a key service), so a leaked database or backup shows those fields only as encrypted text. Fields the app searches or analyzes (names, `PARENT_OF` edges) stay readable. Considered and rejected: end-to-end encryption, because the server must read the graph to compute relationships (the APOC climb).
 10. Forgot password: "Forgot password?" on the login page emails a single-use, time-limited reset link (a random token stored hashed, expiring in about an hour; the reply is the same whether or not the address exists, so it can't be used to find out who has an account). Needs an email-sending service (e.g. Resend or Postmark, plus SPF/DKIM on the sending domain) and a rate limit on the request. The same service would also allow verifying an email address when it changes (Task 4.2a leaves it unverified) and Task 6.9 (invite by email).
+
+### 6.11 Admin page: contact inbox and usage dashboard [ ]
+An admin account can read the messages sent from the contact form and see how much the app is used. Build after the demo: it changes permission code.
+
+- **Admin role:** an admin is an ordinary account with `role: "admin"` on its `User` node, set by hand in the database (`MATCH (u:User {email: $email}) SET u.role = "admin"`). No sign-up form or API route can set it.
+- **Backend:** a `require_admin` dependency beside `get_current_user` in `core/dependencies.py` returns 403 for everyone else, and every `/admin/...` route uses it. `GET /me` also returns the role, so the frontend knows whether to show the admin link.
+- **Contact inbox:** `GET /admin/contact-messages` returns each message with the sender's name, email and date, newest first (the query is at the top of `contact.py`).
+- **Usage dashboard:** `GET /admin/stats` returns total users, trees and people, and sign-ups over time (from `User.created_at`). Totals only: the page never shows the contents of anyone's tree.
+- **Frontend:** an `/admin` page with the inbox and the dashboard. Hiding it from other users is a convenience; the backend check is what protects the data.
+- **Possible later additions:** mark messages as resolved; record last login to count active users; log feature use, such as relationship lookups.
+
+**Done when:** an admin sees the messages and totals on `/admin`, any other logged-in user gets 403 from every `/admin` route and a logged-out request gets 401, with integration tests for both.

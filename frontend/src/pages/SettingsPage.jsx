@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { errorMessage, getMe, logout } from '../api/auth'
 import { AppShell, Button, PillToggle } from '../components/ui'
 import { useTheme } from '../theme'
@@ -60,6 +60,9 @@ export default function SettingsPage() {
             Log out
           </Button>
         </Setting>
+        <Link to="/contact" className="inline-block py-[18px] text-base text-accent">
+          Contact us
+        </Link>
       </section>
 
       <section className="max-w-2xl">
