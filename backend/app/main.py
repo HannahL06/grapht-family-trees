@@ -9,6 +9,7 @@ from app.core.db import close_driver, read_query
 from app.core.db_schema import ensure_schema
 from app.relationship_analysis import router as analysis_router
 from app.auth import router as auth_router
+from app.contact import router as contact_router
 from app.people import router as people_router
 from app.relationships import router as relationships_router
 from app.trees import router as trees_router
@@ -42,6 +43,7 @@ app.include_router(people_router, prefix=API_PREFIX)
 app.include_router(relationships_router, prefix=API_PREFIX)
 app.include_router(analysis_router, prefix=API_PREFIX)
 app.include_router(auth_router, prefix=API_PREFIX)
+app.include_router(contact_router, prefix=API_PREFIX)
 
 
 logger = logging.getLogger(__name__)

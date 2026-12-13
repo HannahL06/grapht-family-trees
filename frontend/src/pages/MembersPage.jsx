@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { errorMessage } from '../api/auth'
 import { listPeople } from '../api/people'
-import { AppShell, ChevronRightIcon, SearchField } from '../components/ui'
+import { AppShell, ChevronRightIcon, PageTitle, SearchField } from '../components/ui'
 
 const MAX_ROWS = 200 // keeps the page quick on very large trees; search narrows it
 
@@ -41,16 +41,19 @@ export default function MembersPage() {
 
   return (
     <AppShell>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-display text-5xl leading-none font-medium tracking-[-0.01em]">Members</h1>
-        <SearchField
-          aria-label="Search members"
-          placeholder="Search by name"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-[280px] max-w-full"
-        />
-      </div>
+      <PageTitle
+        aside={
+          <SearchField
+            aria-label="Search members"
+            placeholder="Search by name"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-[280px] max-w-full"
+          />
+        }
+      >
+        Members
+      </PageTitle>
 
       {error && <p role="alert">{error}</p>}
 

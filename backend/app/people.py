@@ -6,6 +6,7 @@ from pydantic import BaseModel, StringConstraints, field_validator
 
 from app.core.db import read_query, run_query
 from app.core.dependencies import require_tree_access
+from app.trees import touch_tree
 
 # Every route here is under /trees/{tree_id}/..., so the access check is
 # attached to the whole router: no route in this file can forget it.
@@ -106,6 +107,7 @@ def create_person_in_tree(tree_id: str, body: PersonCreate):
         "birth_place: $birth_place, notes: $notes})",
         person,
     )
+    touch_tree(tree_id)
     return person
 
 
@@ -198,6 +200,7 @@ def update_person_in_tree(tree_id: str, person_id: str, body: PersonUpdate):
             f"MATCH (p:Person {{id: $person_id, tree_id: $tree_id}}) SET {set_clause}",
             {"person_id": person_id, "tree_id": tree_id, **updates},
         )
+        touch_tree(tree_id)
         existing.update(updates)
     return existing
 
@@ -209,3 +212,4 @@ def delete_person_in_tree(tree_id: str, person_id: str):
         "MATCH (p:Person {id: $person_id, tree_id: $tree_id}) DETACH DELETE p",
         {"person_id": person_id, "tree_id": tree_id},
     )
+    touch_tree(tree_id)

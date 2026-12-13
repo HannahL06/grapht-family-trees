@@ -46,7 +46,8 @@ def require_tree_access(tree_id: str, current_user: dict = Depends(get_current_u
     new routes there are protected automatically. This is the single place
     Phase 3's role-based sharing (Task 3.7) will change."""
     rows = read_query(
-        "MATCH (t:Tree {id: $id}) RETURN t.id AS id, t.name AS name, t.owner_id AS owner_id",
+        "MATCH (t:Tree {id: $id}) RETURN t.id AS id, t.name AS name, t.owner_id AS owner_id, "
+        "t.created_at AS created_at, t.updated_at AS updated_at",
         {"id": tree_id},
     )
     if not rows:

@@ -168,3 +168,57 @@ def test_delete_tree_removes_its_people_and_relationships(authed_client):
         {"t": tree_id},
     )
     assert row == {"people": 0, "trees": 0}
+
+
+def test_tree_dates(authed_client):
+    tree = authed_client.post("/api/trees", json={"name": "Dated"}).json()
+    tid = tree["id"]
+    assert tree["created_at"] and tree["updated_at"] == tree["created_at"]
+
+    def updated_at():
+        current = authed_client.get(f"/api/trees/{tid}").json()
+        assert current["created_at"] == tree["created_at"]
+        return current["updated_at"]
+
+    seen = [tree["updated_at"]]
+
+    def changed():
+        seen.append(updated_at())
+        assert seen[-1] > seen[-2]
+
+    try:
+        authed_client.patch(f"/api/trees/{tid}", json={"name": "Renamed"})
+        changed()
+        a = add_person(authed_client, tid, "A")
+        changed()
+        b = add_person(authed_client, tid, "B")
+        changed()
+        authed_client.patch(f"/api/trees/{tid}/people/{a}", json={"name": "A2"})
+        changed()
+        rel = marry(authed_client, tid, a, b)
+        changed()
+        rel_id = authed_client.get(f"/api/trees/{tid}/people/{a}/relatives").json()[
+            "spouses"
+        ][0]["relationship_id"]
+        authed_client.patch(f"/api/trees/{tid}/relationships/{rel_id}", json={"marriage_year": 1990})
+        changed()
+        authed_client.delete(f"/api/trees/{tid}/relationships/{rel_id}")
+        changed()
+        authed_client.delete(f"/api/trees/{tid}/people/{b}")
+        changed()
+        # reading changes nothing, and the list carries the same dates
+        assert updated_at() == seen[-1]
+        [listed] = [t for t in authed_client.get("/api/trees").json() if t["id"] == tid]
+        assert listed["updated_at"] == seen[-1]
+    finally:
+        authed_client.delete(f"/api/trees/{tid}")
+
+
+def test_tree_without_dates_still_loads(authed_client):
+    tid = authed_client.post("/api/trees", json={"name": "Old"}).json()["id"]
+    try:
+        run_query("MATCH (t:Tree {id: $id}) REMOVE t.created_at, t.updated_at", {"id": tid})
+        tree = authed_client.get(f"/api/trees/{tid}").json()
+        assert tree["created_at"] is None and tree["updated_at"] is None
+    finally:
+        authed_client.delete(f"/api/trees/{tid}")

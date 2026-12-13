@@ -56,6 +56,8 @@ export function readTokens() {
     married: get('--married'),
     ink: get('--ink'),
     accent: get('--accent'),
+    path: get('--path'),
+    onPath: get('--on-path'),
     onNode: get('--on-node'),
     onAccent: get('--on-accent'),
     muted: get('--muted'),

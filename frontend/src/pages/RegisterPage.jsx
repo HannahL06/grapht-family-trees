@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { errorMessage, login, register } from '../api/auth'
-import { AppShell, Button, Card, TextField } from '../components/ui'
+import { AccentRule, AppShell, Button, Card, TextField } from '../components/ui'
 
 export default function RegisterPage() {
   const navigate = useNavigate()
@@ -29,6 +29,7 @@ export default function RegisterPage() {
   return (
     <AppShell>
       <Card className="mx-auto max-w-md">
+        <AccentRule className="mb-4" />
         <h1 className="mb-6 font-display text-4xl leading-none font-medium">Create account</h1>
         <form onSubmit={onSubmit} className="grid gap-4">
           <TextField
@@ -51,6 +52,7 @@ export default function RegisterPage() {
             type="password"
             autoComplete="new-password"
             required
+            minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />

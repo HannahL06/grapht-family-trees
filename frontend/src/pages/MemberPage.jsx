@@ -4,7 +4,7 @@ import { errorMessage } from '../api/auth'
 import { getRelatives, saveMemberEdit } from '../api/people'
 import { getTree } from '../api/trees'
 import MemberFormDialog from '../components/MemberFormDialog'
-import { AppShell, Button, PencilIcon } from '../components/ui'
+import { AccentRule, AppShell, Button, PencilIcon } from '../components/ui'
 
 const sectionTitle = 'mb-1 text-xs font-bold tracking-[0.08em] text-muted uppercase'
 const row =
@@ -102,8 +102,9 @@ export default function MemberPage() {
 
       {ready && (
         <>
-          <div className="mt-7 mb-9 flex flex-wrap items-end justify-between gap-5 border-b border-ink pb-7">
+          <div className="mt-7 mb-9 flex flex-wrap items-end justify-between gap-5 border-b border-rule pb-7">
             <div className="min-w-[260px] flex-1">
+              <AccentRule className="mb-4" />
               <h1 className="font-display text-[56px] leading-none font-medium tracking-[-0.01em]">
                 {person.name}
               </h1>

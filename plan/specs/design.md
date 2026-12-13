@@ -15,7 +15,8 @@ Neo4j has no fixed schema: labels, properties and relationship types exist by co
 - Extra fields (gender, full dates, Hebrew birthday, yahrzeit, places lived) are deferred (Task 6.3)
 
 ### Tree
-- Properties: `id` (UUID), `name`, `owner_id`
+- Properties: `id` (UUID), `name`, `owner_id`, `created_at`, `updated_at` (added 2026-12-13)
+- `created_at` / `updated_at`: UTC, ISO 8601 strings. `updated_at` is set on every change to the tree, its people or their relationships (`touch_tree` in `trees.py`; any new write route must call it). Trees made before this have neither until their next change, which sets `updated_at` only
 - Constraints: `id` unique
 
 ### User
@@ -67,6 +68,10 @@ Organized by feature, **one file per feature**: `auth.py`, `trees.py`, `access.p
 3. All protected endpoints verify JWT via `get_current_user` FastAPI dependency
 4. `POST /auth/refresh` — issue new access token from valid refresh token
 5. `POST /auth/logout` — client-side token discard (stateless); no server-side blacklist for MVP
+
+Login limit: after 3 wrong passwords for one email, that email waits 3 minutes (429); a successful login resets the count. Counted per email, not per IP, and kept in memory (one server process; a restart clears it). Registration and IP-based limits are still open (Task 3.8).
+
+Account changes: passwords need at least 8 characters. Changing the password does not end sessions already open; their tokens stay valid until they expire.
 
 ### Tree isolation (privacy invariant)
 Every person belongs to exactly one tree, and no edge ever crosses trees. `tree_id` is a property, so isolation is by convention and must be enforced in code:
@@ -227,6 +232,12 @@ If it gets unwieldy in Phase 4, add Zustand (lightweight).
 | `married` | #5C749E | #5A76A8 | marriage lines |
 | `card` | #FFFFFF | #142033 | member card, menus |
 | `off` | #8591A3 | #5D6B82 | disabled |
+| `path` | #C2410C | #FB923C | a highlighted relationship path |
+| `path-soft` | #FFF4EC | #3A2619 | people along the path |
+| `on-path` | #FFFFFF | #0B1220 | text on `path` |
+| `dot` | #C5DAEC | #1F2D45 | dot grid behind trees and pictures |
+
+**Shared style (2026-12-13):** pages open with a ruled heading under a short accent bar (`PageTitle`, `AccentRule`); cards, dialogs and primary buttons carry `shadow-card`; tree canvases and the landing picture use the `bg-dots` grid.
 
 ### Type
 - **Fraunces 600:** logo (22px), page titles (36px), member name (56px).
@@ -265,17 +276,20 @@ Chosen over plain CSS because many more screens are coming and the goal is the l
 
 ### Relationship paths panel (Task 4.3, decided 2026-12-09)
 Opened by the relationship-calculator button in the top bar. A 288px column (`w-72`) to the right of the graph, on the `page` background: the cards float on it with no panel behind them, and nothing overlaps the graph, which gets narrower while the column is open. A header card holds two person pickers (type-ahead over the people already loaded for the graph, the first prefilled with the selected person) and a status line ("4 paths. Labels say what Mia is to Uma."); a close button (30px, like the member card's pencil) is on its right. Below it is one flat card per path; only that list scrolls, so the graph stays where it is.
-- **Path card:** `rounded-xl border border-rule bg-card`, no shadow. A row with the label (`font-display` 17px medium: "Aunt", "1st cousin once removed") and a 13px muted caption on the right ("through Cora", "direct line", plus ", N ways" when there is more than one route). Under it a row of dots joined by a line: the first person on the left, the second on the right, the common ancestor as the larger `accent` dot, the others `node-b`, lines `edge`. A side longer than three generations shows its first and last dot with a dotted stretch between, so every card stays the same height.
+- **Path card (restyled 2026-12-13):** `rounded-2xl border border-rule bg-card shadow-card`. A short rule, then the label (`font-display` 24px: "Aunt", "1st cousin once removed"), a 13px muted caption under it ("through Cora", "direct line", plus ", N ways" when there is more than one route), and below a divider a row of dots joined by a line: the first person on the left, the second on the right, the common ancestor as the larger dot, the others `node-b` (all `path` on the selected card), lines `edge`. A side longer than three generations shows its first and last dot with a dotted stretch between, so every card stays the same height.
 - **Couples:** two shared ancestors who are married to each other (any `MARRIED_TO`, divorced or not) and sit at the same distances are one card: the caption reads "through Miriam and Harold Weiss" (shared last name said once, long captions cut with an ellipsis and the full text as a tooltip), the route count is the larger of the two (not the sum), and both get the ink outline in the graph. Ancestors not recorded as married stay as separate cards. The API does this merge (`kinship.merge_couples`, one extra query), and `ancestors` has one entry, or two for a couple.
-- **Selected card:** `border-accent` plus a 1px `ring-accent` (so the content doesn't shift). The closest relationship is selected when results arrive; clicking the selected card clears it.
-- **In the graph:** the selected path's edges are drawn 4px in `accent` (ordinary edges are 1.4px), the common ancestor gets an `ink` outline and a slightly larger circle, and every other person and link is faded to 35%. Nothing is dimmed while no card is selected. Everything is drawn from tokens, in both themes.
+- **Selected card:** `border-path` plus a 1px `ring-path`, and its rule and dots turn `path`. The closest relationship is selected when results arrive; clicking the selected card clears it.
+- **In the tree views:** the selected path is drawn 4px in `path`, the two people asked about are filled with it, and everyone along the way gets a `path` outline. The Family view shows close relatives only, so it draws no paths; while it is open the panel says "Switch to another view to see relationship paths." and marks no card. In the graph views the common ancestor also gets an `ink` outline and a slightly larger circle, and every other person and link is faded to 35%. In the Drop-down view the path's lines keep their usual shape, sit on a halo above the others, and the other parent-child lines are faded. Nothing is dimmed while no card is selected.
 - **Wording** (the frontend's own): "Pick two people.", "Pick two different people.", "Looking…", "No common ancestor found."
 
 ### Large trees (decided 2026-12-10)
 No view draws every person of a large tree readably at once, so each view shows less.
 - **Tree view, more than 80 people (`FOCUS_LIMIT`): a focus window.** Only the focused person's ancestors and descendants (2 generations each way by default, 2 to 5), their siblings, and everyone's spouses are drawn, at a zoom where names are readable; the rest of the window is reached by dragging. The focused person is a bigger circle filled with `accent`, as are the lines to their parents, partner and children; everyone beyond their closest family and siblings is faded. Zooming and drag gliding are gentler than usual. "↑ 12" above and "↓ 57" below a person count the family out of view; clicking one centers on that person, with the way back drawn in `accent` and people sliding to their new places (not with reduced motion). A bar at the bottom left has Back, the trail, the generation count and "Fit all" (the whole tree, as before). The focused person is in the URL (`?focus=id`), so the browser's Back works. Clicking a person only selects them; their card has "Center on this person". A highlighted relationship path is always kept inside the window.
-- **Graph view, more than 500 people: a map of nested bubbles.** Groups are found by community detection (Louvain: many links among themselves, few outward), run again inside each group until one is down to about 30 people. Every group is a circle at a fixed place, placed by its links (not by age); there is no force layout between bubbles. Typing in the search field (two letters or more) lights up the bubbles holding a match, with a count, and circles the matching people; Enter puts the result list away to see them. A bubble opens into its smaller bubbles once it is zoomed in far enough, or when clicked, and at the last level (the one in the middle of the screen) shows the people laid out as in the Graph view (ForceAtlas2, straight lines). The family is then framed, everything else is blurred, links to people outside it are not drawn, and a single line from the frame leads to each bubble they are linked to. Zooming out closes it again. Wheel zoom and drag gliding are gentler than usual. Each of those lines ends in the name of its bubble, which can be clicked. Bubbles are named after their commonest surname, and a well-linked member when surnames repeat. A bubble's blue deepens with its size among its neighbors and its lines thicken with the number of links; pointing at one shows its people and couples and fades the bubbles not joined to it. A trail at the top left ("Everyone › Cohen › …"), a Back button and the Escape key lead back. Selecting someone flies to them, and zooming or panning away puts their card away.
-- Not built: a couple-based tidy-tree layout (so "Fit all" is still a thin band), branch colors in the Graph view.
+- **Graph view: one zoomable family map (2026-12-13, replaces the nested bubbles).** Modeled on the structure of Othram Maps, in Grapht's colors. A couple joins at a small square **junction**, with one gently curved line to each child; clicking a junction or a partner line adds that couple's child, and clicking a line to a child adds a sibling. Positions come from ForceAtlas2 run for a fixed number of steps in a web worker (`graph/mapLayout.js`), seeded by generation, so the same tree always draws the same way; they are cached in the browser, and after an edit the layout starts from where people were. Trees of more than 250 nodes (people and junctions) spread into branches; smaller ones are held closer together. Names are first name and surname initial, inside the circle, or under it while the circle is too small (trees of up to 150 people); years appear when zoomed in. Selecting a person fades everyone beyond close family.
+- **Zoomed out, more than 500 people:** nearby people are drawn as one circle at their real place on the map, bigger and bluer with more people (`DensityMap.jsx`). Pointing at a circle shows its main surnames, people and couples; clicking it zooms in until people appear. Search matches and relationship paths stay visible.
+- **Moving around:** +, − and whole-tree buttons; keys H (whole tree), + and − (zoom), arrows (move), / (search). The place and zoom are remembered per tree in the browser.
+- The earlier bubble map (`BubbleMap.jsx`, `graph/clusters.js`) is still in the code behind `USE_DENSITY_MAP` in `TreeGraph.jsx`, to be removed once the map is settled.
+- Not built: a couple-based tidy-tree layout (so "Fit all" in the Tree view is still a thin band), branch colors in the Graph view.
 
 ### Family view (decided 2026-12-11)
 A fourth view, beside Graph, Tree and Drop-down: one person in the middle with their parents above, partners beside them, children below (grouped by the other parent, step-children separately) and siblings at the end (half-siblings by the parent shared). Clicking anyone moves them to the middle and opens their card; Back returns. It opens on the selected person, or the one with the most family. The page scrolls rather than pans or zooms, since only close family is ever drawn.
@@ -289,6 +303,15 @@ A third view beside Graph and Tree, for reading a family a branch at a time. It 
 - **Zoom (added 2026-12-11):** 25% to 200%, by trackpad pinch or Ctrl+scroll (toward the pointer) or the −/+ buttons at the bottom right (about the middle); the percentage resets to 100%. Zooming does not change how many children a row starts with. No two-finger pinch on touch screens yet.
 - **Start from:** a menu of founding couples, biggest family first. Search unfolds down to the person, switching the starting couple if needed.
 - **Nobody is drawn twice.** Someone reached a second way (cousins who married, or parents already on screen) keeps the box they got first, and a curved line joins them to it; the curves turn `accent` when one of their people is selected. A highlighted relationship path colors the names that are on screen but does not unfold them.
+
+### Timeline view (added 2026-12-13)
+A fifth view, styled after Topola Viewer's transit map and written here (no new library): `graph/timeline.js` (layout), `components/graph/TimelineView.jsx` (drawing), `hooks/usePanZoom.js`.
+- **Layout:** columns of roughly 25 birth years, oldest on the left, each headed by an estimate of when its people were born, by decade ("1950s – 1960s"). A child is always right of their parents, whatever the years say, and someone with no birth year goes one column right of theirs. Empty stretches are skipped. The tree starts from the couple chosen in "Start from" (the same roots as the Drop-down view). Spouses are stacked; nobody is drawn twice.
+- **Lines:** each marriage, or single parent, has its own color (`route-1` to `route-6`; orange stays reserved for relationship paths). The parents' lines meet at a point showing the marriage year, then go to each child.
+- **Opening:** only the branches that fit the screen (shrunk to no less than 80%) start open, a generation at a time from the chosen couple; the rest fold into "+n more" cards, and clicking one opens up to 8. "Expand all" opens everything, "Hide all" folds away all the first couple's descendants, and "Fit to screen" goes back.
+- **Slicing:** the "n children" button under a couple lists their children with checkboxes, All and None, at the top right where a person's card appears. Unticked children and everyone under them fold into the "+n more" card. Choices last while the view is open.
+- **Highlighting:** a relationship path is drawn in `path` and the other lines fade. A hidden person on a path, or one picked in search, is shown while it lasts.
+- **Not in this view:** ancestors of people who married in (choose their family in "Start from"), and links between two people who are each already drawn (cousins who married).
 
 ### Open items
 - Login, register, empty states, modals (new tree, delete confirmation), collapse/expand controls and sharing screens are not mocked yet.
@@ -313,3 +336,21 @@ A third view beside Graph and Tree, for reading a family a branch at a time. It 
 2. Branch collapse/expand
 3. Second view mode (traditional layout) — keep only graph layout
 4. Editor/viewer roles — simplify to owner-only access (no sharing)
+
+### Adding from a line (added 2026-12-13)
+
+Clicking a marriage line opens the add form for that couple's child; clicking a parent-child line adds a sibling of that child. Both parents start ticked, and unticking one makes a half-sibling (at least one must stay ticked). Works in the Graph, Tree, Drop-down and Timeline views; in the Family view the marriage label adds a child and the line under the parents adds a sibling. A large tree zoomed out to circles has no lines to click. No API change: it posts the person, then one `PARENT_OF` per ticked parent.
+
+The relationship calculator button floats on the canvas beside the add-person button (it is no longer in the top bar).
+
+### Navigation: Trees and Members (added 2026-12-13)
+
+The landing page nav bar has Trees and Members links; a logged-out visitor who clicks one is sent to the login form. The app header always shows both tabs. Inside a tree, Members opens that tree's list of people; elsewhere it opens `/members`, a list of the user's trees with the number of people in each (from `GET /trees`), and choosing a tree opens its list of people. The list also shows each tree's "Last edited" date (`updated_at`), or a dash if it has none.
+
+### Picking people for the calculator (added 2026-12-13)
+
+While the relationship calculator is open, choosing a person in the tree (or from search) puts them in the first empty field. Filled fields are left alone, and the same person is not put in both.
+
+### Settings in the user menu (added 2026-12-13)
+
+There is no settings (gear) button in the header any more: clicking your name opens the Settings page, which has Log out.

@@ -12,7 +12,7 @@ function side(depth) {
  * the right, the common ancestor (the big dot) between them. A long chain is
  * shortened to its first and last dot with a dotted stretch between.
  */
-function PathGlyph({ depthA, depthB }) {
+function PathGlyph({ depthA, depthB, selected }) {
   const dots = [...side(depthA), 'ancestor', ...side(depthB)]
   const left = 12
   const right = 208
@@ -39,7 +39,7 @@ function PathGlyph({ depthA, depthB }) {
               cx={x(i)}
               cy="8"
               r={dot === 'ancestor' ? 5.5 : 3.5}
-              className={dot === 'ancestor' ? 'fill-accent' : 'fill-node-b'}
+              className={selected ? 'fill-path' : dot === 'ancestor' ? 'fill-accent' : 'fill-node-b'}
             />
           ),
       )}
@@ -68,9 +68,9 @@ function caption(path) {
 }
 
 /**
- * A flat card for one relationship path: the relationship (what the second
- * person is to the first), where the two meet, and a row of dots. Click to
- * highlight the path's edges in the tree.
+ * A card for one relationship path: the relationship (what the second person is
+ * to the first), where the two meet, and a row of dots. Click to highlight the
+ * path's edges in the tree; the card then takes the path color.
  */
 export default function PathCard({ path, selected, onClick }) {
   return (
@@ -78,17 +78,16 @@ export default function PathCard({ path, selected, onClick }) {
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={`block w-full cursor-pointer rounded-xl border bg-card px-3 pt-2 pb-1.5 text-left text-ink hover:bg-hover ${
-        selected ? 'border-accent ring-1 ring-accent' : 'border-rule'
+      className={`block w-full shrink-0 cursor-pointer rounded-2xl border bg-card px-4 pt-3.5 pb-2.5 text-left text-ink shadow-card ${
+        selected ? 'border-path ring-1 ring-path' : 'border-rule hover:border-accent'
       }`}
     >
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="font-display text-[17px] leading-tight font-medium">{path.label}</span>
-        <span className="max-w-[55%] shrink-0 truncate text-[13px] text-muted" title={caption(path)}>
-          {caption(path)}
-        </span>
+      <span aria-hidden="true" className={`mb-2.5 block h-[3px] w-9 ${selected ? 'bg-path' : 'bg-rule'}`} />
+      <span className="block font-display text-2xl leading-tight font-medium">{path.label}</span>
+      <span className="mt-1 block text-[13px] text-muted">{caption(path)}</span>
+      <span className="mt-2.5 block border-t border-rule pt-1.5">
+        <PathGlyph depthA={path.depth_a} depthB={path.depth_b} selected={selected} />
       </span>
-      <PathGlyph depthA={path.depth_a} depthB={path.depth_b} />
     </button>
   )
 }

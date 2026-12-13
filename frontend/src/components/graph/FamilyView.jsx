@@ -7,8 +7,16 @@ const TRAIL = 50 // how far Back reaches
 
 const years = (p) => (p.born || p.died ? `${p.born ?? '?'} – ${p.died ?? ''}` : '')
 
-/** The short upright line joining one generation to the next. */
-const Stem = () => <span aria-hidden="true" className="block h-6 w-px bg-edge" />
+/** The short upright line joining one generation to the next; clickable if `onClick`. */
+const Stem = ({ onClick, title }) => {
+  const line = <span aria-hidden="true" className="block h-6 w-px bg-edge" />
+  if (!onClick) return line
+  return (
+    <button type="button" title={title} aria-label={title} onClick={onClick} className="cursor-pointer rounded px-3 hover:bg-hover">
+      {line}
+    </button>
+  )
+}
 
 const Heading = ({ children }) => <h2 className="text-center text-[13px] font-medium text-muted">{children}</h2>
 
@@ -20,7 +28,7 @@ const Heading = ({ children }) => <h2 className="text-center text-[13px] font-me
  *  - details: the people list, for years
  *  - children: the selected person's card
  */
-export default function FamilyView({ data, details, selectedId, onSelect, path = null, children }) {
+export default function FamilyView({ data, details, selectedId, onSelect, onAddChild, onAddSibling, children }) {
   const family = useMemo(() => (data && details ? buildFamily(data, details) : null), [data, details])
   // the people who have been in the middle, the current one last
   const [trail, setTrail] = useState([])
@@ -32,7 +40,6 @@ export default function FamilyView({ data, details, selectedId, onSelect, path =
   const known = family ? trail.filter((id) => family.people.has(id)) : []
   const centreId = known.at(-1) ?? (family ? mostConnected(family) : null)
   const close = useMemo(() => (centreId ? closeFamily(family, centreId) : null), [family, centreId])
-  const pathIds = useMemo(() => new Set(path?.edges.flat() ?? []), [path])
 
   useEffect(() => {
     boxRef.current?.scrollTo(0, 0)
@@ -53,8 +60,8 @@ export default function FamilyView({ data, details, selectedId, onSelect, path =
         data-person={id}
         aria-current={middle || undefined}
         onClick={() => onSelect(id)}
-        className={`flex min-h-16 w-36 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border bg-card px-2 py-2 text-center hover:bg-hover ${
-          middle ? 'border-accent ring-2 ring-accent' : pathIds.has(id) ? 'border-accent' : 'border-rule'
+        className={`flex min-h-16 w-36 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border bg-card px-2 py-2 text-center shadow-card hover:bg-hover ${
+          middle ? 'border-accent ring-2 ring-accent' : 'border-rule'
         }`}
       >
         <span className="text-[13px] leading-4 font-medium text-ink">{p.name}</span>
@@ -86,7 +93,7 @@ export default function FamilyView({ data, details, selectedId, onSelect, path =
               <>
                 <Heading>Parents</Heading>
                 <div className="mt-2 flex flex-wrap justify-center gap-3">{close.parents.map((id) => card(id))}</div>
-                <Stem />
+                <Stem title={`Add a sibling of ${nameOf(centreId)}`} onClick={() => onAddSibling(centreId)} />
               </>
             )}
 
@@ -97,11 +104,17 @@ export default function FamilyView({ data, details, selectedId, onSelect, path =
                 <div className="flex flex-col gap-2">
                   {close.partners.map((s) => (
                     <div key={s.id} className="flex items-center">
-                      <span className="flex w-16 flex-col items-center text-[11px] text-muted">
+                      <button
+                        type="button"
+                        title="Add a child"
+                        aria-label={`Add a child of ${nameOf(centreId)} and ${nameOf(s.id)}`}
+                        onClick={() => onAddChild([centreId, s.id])}
+                        className="flex w-16 cursor-pointer flex-col items-center rounded p-0 text-[11px] text-muted hover:bg-hover"
+                      >
                         <span>{s.year ?? ''}</span>
                         <span aria-hidden="true" className="my-0.5 block h-px w-full bg-married" />
                         <span>{s.divorced ? 'divorced' : 'married'}</span>
-                      </span>
+                      </button>
                       {card(s.id)}
                     </div>
                   ))}

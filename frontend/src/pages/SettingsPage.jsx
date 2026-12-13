@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { errorMessage, getMe, logout } from '../api/auth'
-import { AppShell, Button, PillToggle } from '../components/ui'
+import { Link, useNavigate } from 'react-router-dom'
+import { errorMessage, getMe, logout, updateMe } from '../api/auth'
+import ChangePasswordDialog from '../components/ChangePasswordDialog'
+import DeleteAccountDialog from '../components/DeleteAccountDialog'
+import EditableSetting from '../components/EditableSetting'
+import { AppShell, Button, PageTitle, PillToggle } from '../components/ui'
 import { useTheme } from '../theme'
 
 const sectionTitle = 'mb-1 text-xs font-bold tracking-[0.08em] text-muted uppercase'
@@ -24,6 +27,9 @@ export default function SettingsPage() {
   const { theme, setTheme } = useTheme()
   const [me, setMe] = useState(null)
   const [error, setError] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const [changingPassword, setChangingPassword] = useState(false)
+  const [passwordChanged, setPasswordChanged] = useState(false)
 
   useEffect(() => {
     getMe()
@@ -38,9 +44,7 @@ export default function SettingsPage() {
 
   return (
     <AppShell>
-      <h1 className="mb-9 font-display text-5xl leading-none font-medium tracking-[-0.01em]">
-        Settings
-      </h1>
+      <PageTitle>Settings</PageTitle>
 
       <section className="mb-12 max-w-2xl">
         <h2 className={sectionTitle}>Account</h2>
@@ -49,17 +53,43 @@ export default function SettingsPage() {
             {error}
           </p>
         )}
-        <Setting label="Name">
-          <span className="text-base">{me?.name ?? '—'}</span>
-        </Setting>
-        <Setting label="Email">
-          <span className="text-base break-all">{me?.email ?? '—'}</span>
+        <EditableSetting
+          label="Name"
+          autoComplete="name"
+          value={me?.name}
+          onSave={async (name) => setMe(await updateMe({ name }))}
+        />
+        <EditableSetting
+          label="Email"
+          type="email"
+          autoComplete="email"
+          value={me?.email}
+          onSave={async (email) => setMe(await updateMe({ email }))}
+        />
+        <Setting label="Password" hint={passwordChanged ? 'Your password was changed.' : undefined}>
+          <Button
+            variant="soft"
+            onClick={() => {
+              setPasswordChanged(false)
+              setChangingPassword(true)
+            }}
+          >
+            Change password
+          </Button>
         </Setting>
         <Setting label="Log out" hint="Sign out of Grapht on this device.">
           <Button variant="soft" onClick={handleLogout}>
             Log out
           </Button>
         </Setting>
+        <Setting label="Delete account" hint="Permanently removes your account and your trees.">
+          <Button variant="soft" disabled={!me} onClick={() => setDeleting(true)}>
+            Delete account
+          </Button>
+        </Setting>
+        <Link to="/contact" className="inline-block py-[18px] text-base text-accent">
+          Contact us
+        </Link>
       </section>
 
       <section className="max-w-2xl">
@@ -76,6 +106,19 @@ export default function SettingsPage() {
           />
         </Setting>
       </section>
+
+      {changingPassword && (
+        <ChangePasswordDialog
+          onChanged={() => setPasswordChanged(true)}
+          onClose={() => setChangingPassword(false)}
+        />
+      )}
+      {deleting && (
+        <DeleteAccountDialog
+          onDeleted={() => navigate('/', { replace: true })}
+          onClose={() => setDeleting(false)}
+        />
+      )}
     </AppShell>
   )
 }
