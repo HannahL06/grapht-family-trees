@@ -470,7 +470,7 @@ export default function TreeGraph({
       {sigmaInstance && view === 'graph' && !focus && (USE_DENSITY_MAP || data?.nodes.length <= MAP_LIMIT) && (
         <>
           {people && <YearTags sigma={sigmaInstance} people={people} />}
-          {mapped === data && data.nodes.length > MAP_LIMIT && (
+          {mapped === data && data?.nodes.length > MAP_LIMIT && (
             <DensityMap
               sigma={sigmaInstance}
               selectedId={selectedId}
