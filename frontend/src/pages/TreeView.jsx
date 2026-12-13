@@ -77,7 +77,7 @@ export default function TreeView() {
   }, [treeId, version])
 
   const folded = view === 'fold'
-  const needsYears = folded || view === 'family' || view === 'timeline'
+  const needsYears = view !== 'tree' // the Graph view shows years when zoomed in
   useEffect(() => {
     if (!needsYears) return
     let cancelled = false
@@ -292,6 +292,7 @@ export default function TreeView() {
             focus={focus.window?.focus}
             onFocus={focus.focusOn}
             names={names}
+            people={details}
             search={search}
             view={view}
             selectedId={selectedId}

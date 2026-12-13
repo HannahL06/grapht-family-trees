@@ -1,30 +1,39 @@
 import Graph from 'graphology'
 import Sigma, { DEFAULT_STYLES } from 'sigma'
 import { layerBorder } from '@sigma/node-border'
-import { layerPlain, pathLine, pathStep, sdfCircle } from 'sigma/rendering'
+import { layerPlain, pathCurved, pathLine, pathStep, sdfCircle, sdfSquare } from 'sigma/rendering'
 import { animateNodes } from 'sigma/utils'
 import { useEffect, useRef, useState } from 'react'
-import { applyTheme, buildGraph, readPositions } from '../../graph/build'
+import { applyTheme, buildGraph, readPositions, shortName } from '../../graph/build'
 import { buildMap } from '../../graph/clusters'
-import { applyTreeLayout, startForceLayout } from '../../graph/layouts'
-import { FOCUS_SIZE, MAX_SIZE, frameFocus, separate, tightenView } from '../../graph/sizing'
+import { isJunction } from '../../graph/families'
+import { applyTreeLayout } from '../../graph/layouts'
+import { fitMap, pixelsPerUnit, placeOnMap } from '../../graph/map'
+import { PERSON_UNITS } from '../../graph/mapLayout'
+import { FOCUS_SIZE, MAX_SIZE, frameFocus, tightenView } from '../../graph/sizing'
 import { useTokens } from '../../theme'
 import BubbleMap from './BubbleMap'
+import DensityMap, { PEOPLE_PX } from './DensityMap'
 import FocusChips from './FocusChips'
+import MapControls from './MapControls'
+import YearTags from './YearTags'
 
 const CLEAR = 'rgba(0,0,0,0)'
 
-// Edge shapes: straight lines, or elbow lines (down, across, down) for the
-// parent -> child links of the Tree view.
+// Edge shapes: straight lines; gentle curves for the children on the Graph
+// view's map; elbow lines (down, across, down) for the Tree view.
 const LINE_PATH = pathLine()
 const ELBOW_PATH = pathStep({ orientation: 'vertical' })
+const CURVE_PATH = pathCurved({ curvature: 0.16 })
 
 // People are big circles with their name inside. A name is drawn once its
 // circle is at least this big (rendered radius in pixels); zoom in to read
 // the names of a very large tree.
 const LABEL_MIN_RADIUS = 18
-// Bigger trees than this are a map of bubbles in the Graph view.
+// Bigger trees than this get circles for crowds when zoomed out on the Graph view.
 const MAP_LIMIT = 500
+// false brings back the earlier nested bubbles for large trees
+const USE_DENSITY_MAP = true
 // there, people are smaller than usual and still get a name
 const MAP_LABEL_RADIUS = 12
 // For large trees, zooming and gliding are gentler (the second value of each is Sigma's own)
@@ -32,6 +41,34 @@ const GENTLE_ZOOMING = { zoomingRatio: [1.2, 1.7], inertiaRatio: [1, 3] }
 const SLIDE_MS = 450 // how long people take to move when the focus changes
 const SELECTED_GROWTH = 3 // a selected node is drawn this much bigger
 const ANCESTOR_GROWTH = 4 // so is the common ancestor of a highlighted relationship path
+
+/** The name inside a circle on the map: first name and surname initial. */
+function mapLabel(name = '') {
+  const words = name.trim().split(/\s+/)
+  return words.length > 1 ? `${shortName(name)} ${words.at(-1)[0]}.` : shortName(name)
+}
+
+/** Keep the view's centre and zoom (in map units) across a rebuild. */
+function readView(sigma) {
+  const { width, height } = sigma.getDimensions()
+  return { centre: sigma.viewportToGraph({ x: width / 2, y: height / 2 }), ppu: pixelsPerUnit(sigma) }
+}
+
+function restoreView(sigma, { centre, ppu }) {
+  const camera = sigma.getCamera()
+  const at = sigma.viewportToFramedGraph(sigma.graphToViewport(centre))
+  camera.setState({ x: at.x, y: at.y, ratio: (camera.ratio * pixelsPerUnit(sigma)) / ppu })
+}
+
+/** Where the person last was on this tree's map, if anywhere. */
+function savedView(key) {
+  try {
+    const view = JSON.parse(localStorage.getItem(key))
+    return view?.ppu > 0 && view.centre ? view : null
+  } catch {
+    return null
+  }
+}
 
 /** Mark one person as selected (Sigma's "highlighted" state draws the ring). */
 function applyHighlight(sigma, id, highlightedRef) {
@@ -63,7 +100,8 @@ function placeOverlay(sigma, { card, ring }, id) {
   }
   const a = graph.getNodeAttributes(id)
   const p = sigma.graphToViewport({ x: a.x, y: a.y })
-  const radius = a.size + SELECTED_GROWTH + 3 // node radius + ring gap
+  // node radius on screen + ring gap
+  const radius = sigma.scaleSize(a.size + SELECTED_GROWTH * (a.grow ?? 1)) + 3
   ring.style.display = 'block'
   ring.style.width = ring.style.height = `${radius * 2}px`
   ring.style.transform = `translate(${p.x - radius}px, ${p.y - radius}px)`
@@ -92,10 +130,14 @@ export default function TreeGraph({
   search = '',
   onAddChild,
   onAddSibling,
+  people, // with years, for the Graph view
   children,
 }) {
   const [sigmaInstance, setSigmaInstance] = useState(null) // for the overlays
   const [bubbles, setBubbles] = useState(null) // {data, map} of a large tree
+  const [mapped, setMapped] = useState(null) // the data whose map has been laid out
+  const mapRef = useRef(false) // is the map on screen?
+  const viewKeyRef = useRef(null) // where the map's zoom and place are saved
   const containerRef = useRef(null)
   const cardRef = useRef(null)
   const ringRef = useRef(null)
@@ -125,7 +167,7 @@ export default function TreeGraph({
     const sigma = new Sigma(new Graph(), containerRef.current, {
       primitives: {
         nodes: {
-          shapes: [sdfCircle()],
+          shapes: [sdfCircle(), sdfSquare()], // people, and family junctions
           // a style variable for the outline color (set per node)
           variables: { borderColor: { type: 'color', default: CLEAR } },
           // darker outline around the fill, 1.5px
@@ -139,7 +181,7 @@ export default function TreeGraph({
           ],
         },
         edges: {
-          paths: [LINE_PATH, ELBOW_PATH],
+          paths: [LINE_PATH, ELBOW_PATH, CURVE_PATH],
           layers: [layerPlain({ color: { attribute: 'color', default: CLEAR } })],
         },
       },
@@ -149,7 +191,11 @@ export default function TreeGraph({
           {
             borderColor: { attribute: 'borderColor', defaultValue: CLEAR },
             size: (a, s) =>
-              a.size + (s.isHighlighted ? SELECTED_GROWTH : s.isHovered ? 2 : 0) + (a.isAncestor ? ANCESTOR_GROWTH : 0),
+              a.size +
+              (a.grow ?? 1) *
+                ((s.isHighlighted ? SELECTED_GROWTH : s.isHovered ? 2 : 0) +
+                  (a.isAncestor ? ANCESTOR_GROWTH : 0)),
+            shape: { attribute: 'shape', defaultValue: 'circle' },
             opacity: { attribute: 'opacity', defaultValue: 1 },
             visibility: { attribute: 'visibility', defaultValue: 'visible' },
             // the name sits inside the circle, in a dark color that reads on both node fills
@@ -184,14 +230,37 @@ export default function TreeGraph({
         itemSizesReference: 'screen',
       },
     })
-    sigma.on('clickNode', ({ node }) => onSelectRef.current(node))
+    // remember where on the map we are, for the next visit
+    sigma.getCamera().on('updated', () => {
+      if (!viewKeyRef.current) return
+      try {
+        localStorage.setItem(viewKeyRef.current, JSON.stringify(readView(sigma)))
+      } catch {
+        // storage full or blocked: the next visit shows the whole tree
+      }
+    })
+    // on a large map zoomed right out, the people are behind the circles
+    const hidden = () =>
+      mapRef.current &&
+      sigma.getGraph().order > MAP_LIMIT &&
+      PERSON_UNITS * pixelsPerUnit(sigma) < PEOPLE_PX
+    sigma.on('clickNode', ({ node }) => {
+      if (hidden()) return
+      // a junction stands for a couple: offer to add their child
+      if (isJunction(node)) {
+        lineRef.current.onAddChild?.(sigma.getGraph().getNodeAttribute(node, 'parents'))
+      } else onSelectRef.current(node)
+    })
     sigma.on('clickStage', () => onSelectRef.current(null))
     sigma.on('clickEdge', ({ edge }) => {
       const graph = sigma.getGraph()
+      if (hidden()) return
       const [source, target] = graph.extremities(edge)
-      if (graph.getEdgeAttribute(edge, 'relation') === 'MARRIED_TO') {
-        lineRef.current.onAddChild?.([source, target])
-      } else lineRef.current.onAddSibling?.(target)
+      const { relation, parents } = graph.getEdgeAttributes(edge)
+      // a line between a couple adds their child; a line to a child, a sibling
+      if (relation === 'MARRIED_TO') lineRef.current.onAddChild?.([source, target])
+      else if (relation === 'PARTNER') lineRef.current.onAddChild?.(parents)
+      else lineRef.current.onAddSibling?.(target)
     })
     const pointer = (on) => () => (containerRef.current.style.cursor = on ? 'pointer' : '')
     sigma.on('enterEdge', pointer(true))
@@ -228,19 +297,37 @@ export default function TreeGraph({
     const shown = focus ? 'focus' : view
     const refit = previous.size === 0 || lastViewRef.current !== shown
     const slide = focus && lastViewRef.current === 'focus'
-    const graph = buildGraph(data, previous, focus ? FOCUS_SIZE : viewRef.current.size)
+    const large = data.nodes.length > MAP_LIMIT
+    const onMap = view === 'graph' && !focus && (USE_DENSITY_MAP || !large)
+    // after an edit on the map, stay looking at the same place
+    const before = onMap && !refit && mapRef.current ? readView(sigma) : null
+    const from = onMap && refit ? new Map() : previous
+    mapRef.current = onMap
+    viewKeyRef.current = null // nothing is saved while the map is being redrawn
+    const viewKey = `grapht-view:${window.location.pathname}`
+    const back = before ?? (onMap && refit ? savedView(viewKey) : null)
+    const size = focus ? FOCUS_SIZE : onMap ? 2 : viewRef.current.size
+    const graph = buildGraph(data, from, size, { junctions: onMap })
+    if (onMap) {
+      for (const n of data.nodes) graph.setNodeAttribute(n.id, 'label', mapLabel(n.name))
+    }
     if (focus) graph.forEachNode((id) => graph.setNodeAttribute(id, 'size', FOCUS_SIZE))
     // names are drawn inside the circles, in both views
     graph.forEachNode((id) => graph.setNodeAttribute(id, 'labelPos', 'over'))
-    // parent links are elbow lines in the Tree view, straight in the Graph view
-    graph.forEachEdge((id, a) =>
-      graph.setEdgeAttribute(
-        id,
-        'path',
-        view === 'tree' && a.relation === 'PARENT_OF' ? ELBOW_PATH.name : LINE_PATH.name,
-      ),
+    // parent links are elbow lines in the Tree view; on the map, the lines to
+    // children curve and the lines between partners are straight
+    graph.forEachEdge((id, a) => {
+      const toChild = a.relation === 'PARENT_OF' || a.relation === 'CHILD'
+      const shape = !toChild ? LINE_PATH : onMap ? CURVE_PATH : view === 'tree' ? ELBOW_PATH : LINE_PATH
+      graph.setEdgeAttribute(id, 'path', shape.name)
+    })
+    applyTheme(
+      graph,
+      tokensRef.current,
+      pathRef.current,
+      focus?.lineage,
+      focus?.id ?? (onMap ? selectedRef.current : null),
     )
-    applyTheme(graph, tokensRef.current, pathRef.current, focus?.lineage, focus?.id)
     sigma.setGraph(graph)
     // A graph of one person has a zero-size bounding box, which Sigma cannot map
     // to the screen: the node is drawn but cannot be clicked. Give it some room.
@@ -259,13 +346,14 @@ export default function TreeGraph({
     }
     for (const [name, [, usual]] of Object.entries(GENTLE_ZOOMING)) sigma.setSetting(name, usual)
     sigma.setSetting('zoomToSizeRatioFunction', Math.sqrt) // Sigma's own
+    sigma.setSetting('stagePadding', onMap ? 30 : 60)
+    sigma.setSetting('minCameraRatio', null)
+    sigma.setSetting('maxCameraRatio', null)
     highlightedRef.current = null
 
     lastViewRef.current = shown
     // Pick circle size and padding for this layout, then fit the camera.
     const fit = () => {
-      // the force layout needs help keeping big circles from overlapping
-      if (view === 'graph') separate(sigma, sigma.getGraph(), MAX_SIZE)
       const result = tightenView(sigma, sigma.getGraph())
       if (result) viewRef.current = result
       sigma.getCamera().reset({ duration: 300 })
@@ -292,8 +380,25 @@ export default function TreeGraph({
       })
       sigma.refresh()
       if (slide && !still) stop = animateNodes(graph, targets, { duration: SLIDE_MS })
-    } else if (view === 'graph' && graph.order > MAP_LIMIT) {
-      // a large tree: everyone gets a fixed spot inside nested bubbles, which
+    } else if (onMap) {
+      gentle()
+      stop = placeOnMap(graph, from, () => {
+        fitMap(sigma)
+        if (back) restoreView(sigma, back)
+        viewKeyRef.current = viewKey
+        // the theme again: line widths depend on the size of the map
+        applyTheme(
+          sigma.getGraph(),
+          tokensRef.current,
+          pathRef.current,
+          [],
+          selectedRef.current,
+        )
+        sigma.refresh()
+        setMapped(data)
+      })
+    } else if (view === 'graph') {
+      // a large tree without the density map: everyone gets a fixed spot inside nested bubbles, which
       // BubbleMap draws; no force layout
       const map = buildMap(data)
       graph.updateEachNodeAttributes((id, a) => ({ ...a, ...map.positions.get(id) }))
@@ -306,13 +411,12 @@ export default function TreeGraph({
       // the map zooms very far in: don't let lines grow with it
       // (BubbleMap sizes the people itself)
       sigma.setSetting('zoomToSizeRatioFunction', () => 1)
-      setBubbles({ data, map })
-    } else if (view === 'tree') {
+      sigma.refresh() // a setting change drops the line index; BubbleMap repaints before the next frame
+      queueMicrotask(() => setBubbles({ data, map }))
+    } else {
       applyTreeLayout(graph)
       sigma.refresh()
       if (refit) fit()
-    } else {
-      stop = startForceLayout(graph, refit ? fit : undefined)
     }
     applyHighlight(sigma, selectedRef.current, highlightedRef)
     return stop
@@ -322,9 +426,11 @@ export default function TreeGraph({
   useEffect(() => {
     const sigma = sigmaRef.current
     if (!sigma) return
-    applyTheme(sigma.getGraph(), tokens, path, focus?.lineage, focus?.id)
+    // on the map, the selected person's close family stands out
+    const centre = focus?.id ?? (mapRef.current ? selectedId : null)
+    applyTheme(sigma.getGraph(), tokens, path, focus?.lineage, centre)
     sigma.refresh()
-  }, [tokens, path, focus])
+  }, [tokens, path, focus, selectedId])
 
   // The card's size changes when its content loads, so re-place it after every render.
   useEffect(() => {
@@ -361,7 +467,28 @@ export default function TreeGraph({
       {sigmaInstance && focus && (
         <FocusChips sigma={sigmaInstance} chips={focus.chips} names={names} onFocus={onFocus} />
       )}
-      {sigmaInstance && view === 'graph' && bubbles?.data === data && (
+      {sigmaInstance && view === 'graph' && !focus && (USE_DENSITY_MAP || data?.nodes.length <= MAP_LIMIT) && (
+        <>
+          {people && <YearTags sigma={sigmaInstance} people={people} />}
+          {mapped === data && data.nodes.length > MAP_LIMIT && (
+            <DensityMap
+              sigma={sigmaInstance}
+              selectedId={selectedId}
+              path={path}
+              names={names}
+              search={search}
+              onClear={() => onSelect(null)}
+            />
+          )}
+          {mapped !== data && data?.nodes.length > MAP_LIMIT && (
+            <p role="status" className="absolute top-4 left-4 rounded-lg border border-rule bg-card px-3 py-1.5 text-[13px] text-muted">
+              Drawing the map…
+            </p>
+          )}
+          <MapControls sigma={sigmaInstance} />
+        </>
+      )}
+      {sigmaInstance && view === 'graph' && !USE_DENSITY_MAP && bubbles?.data === data && (
         <BubbleMap
           sigma={sigmaInstance}
           map={bubbles.map}
