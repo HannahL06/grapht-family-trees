@@ -68,6 +68,10 @@ Organized by feature, **one file per feature**: `auth.py`, `trees.py`, `access.p
 4. `POST /auth/refresh` — issue new access token from valid refresh token
 5. `POST /auth/logout` — client-side token discard (stateless); no server-side blacklist for MVP
 
+Login limit: after 3 wrong passwords for one email, that email waits 3 minutes (429); a successful login resets the count. Counted per email, not per IP, and kept in memory (one server process; a restart clears it). Registration and IP-based limits are still open (Task 3.8).
+
+Account changes: passwords need at least 8 characters. Changing the password does not end sessions already open; their tokens stay valid until they expire.
+
 ### Tree isolation (privacy invariant)
 Every person belongs to exactly one tree, and no edge ever crosses trees. `tree_id` is a property, so isolation is by convention and must be enforced in code:
 1. **Same-tree relationships only.** Creating a relationship validates both people exist and share the same `tree_id`; otherwise reject (400/404).
