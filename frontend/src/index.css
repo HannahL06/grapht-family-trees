@@ -36,6 +36,13 @@
   --path-soft: #fff4ec;
   --on-path: #ffffff;
   --dot: #c5daec; /* the dot grid behind trees and pictures */
+  /* family lines of the Timeline view; orange is left for relationship paths */
+  --route-1: #1e6fd9;
+  --route-2: #0f8a7e;
+  --route-3: #7a52c7;
+  --route-4: #4d8b1f;
+  --route-5: #c0457e;
+  --route-6: #5c749e;
   --shadow: 0 1px 2px rgb(15 42 67 / 0.05), 0 8px 24px -12px rgb(15 42 67 / 0.18);
 }
 
@@ -63,6 +70,12 @@
   --path-soft: #3a2619;
   --on-path: #0b1220;
   --dot: #1f2d45;
+  --route-1: #6ea8fe;
+  --route-2: #4fd1c1;
+  --route-3: #b79cf2;
+  --route-4: #9bd36a;
+  --route-5: #f08cbb;
+  --route-6: #9fb0c8;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.55);
 }
 
@@ -90,6 +103,12 @@
   --color-path: var(--path);
   --color-path-soft: var(--path-soft);
   --color-on-path: var(--on-path);
+  --color-route-1: var(--route-1);
+  --color-route-2: var(--route-2);
+  --color-route-3: var(--route-3);
+  --color-route-4: var(--route-4);
+  --color-route-5: var(--route-5);
+  --color-route-6: var(--route-6);
 
   --shadow-card: var(--shadow);
 

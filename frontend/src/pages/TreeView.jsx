@@ -18,6 +18,7 @@ import MemberCard from '../components/MemberCard'
 import MemberFormDialog from '../components/MemberFormDialog'
 import RelationshipPanel from '../components/RelationshipPanel'
 import FamilyView from '../components/graph/FamilyView'
+import TimelineView from '../components/graph/TimelineView'
 import TreeGraph from '../components/graph/TreeGraph'
 import TreeToolbar from '../components/TreeToolbar'
 import { AppShell, PlusIcon } from '../components/ui'
@@ -32,7 +33,7 @@ export default function TreeView() {
   const [searchParams] = useSearchParams()
   const [tree, setTree] = useState(null)
   const [error, setError] = useState('')
-  const [view, setView] = useState('graph') // 'graph' | 'tree' | 'fold' | 'family'
+  const [view, setView] = useState('graph') // 'graph' | 'tree' | 'fold' | 'family' | 'timeline'
   const [graphData, setGraphData] = useState(null)
   const [details, setDetails] = useState(null) // years, for Drop-down and Family
   const [selectedId, setSelectedId] = useState(() => searchParams.get('selected'))
@@ -75,7 +76,7 @@ export default function TreeView() {
   }, [treeId, version])
 
   const folded = view === 'fold'
-  const needsYears = folded || view === 'family'
+  const needsYears = folded || view === 'family' || view === 'timeline'
   useEffect(() => {
     if (!needsYears) return
     let cancelled = false
@@ -224,6 +225,16 @@ export default function TreeView() {
           >
             {memberCard}
           </FamilyView>
+        ) : view === 'timeline' ? (
+          <TimelineView
+            data={graphData}
+            details={details}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            path={highlightedPath}
+          >
+            {memberCard}
+          </TimelineView>
         ) : folded ? (
           <FoldTree
             data={graphData}

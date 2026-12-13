@@ -300,6 +300,15 @@ A third view beside Graph and Tree, for reading a family a branch at a time. It 
 - **Start from:** a menu of founding couples, biggest family first. Search unfolds down to the person, switching the starting couple if needed.
 - **Nobody is drawn twice.** Someone reached a second way (cousins who married, or parents already on screen) keeps the box they got first, and a curved line joins them to it; the curves turn `accent` when one of their people is selected. A highlighted relationship path colors the names that are on screen but does not unfold them.
 
+### Timeline view (added 2026-12-13)
+A fifth view, styled after Topola Viewer's transit map and written here (no new library): `graph/timeline.js` (layout), `components/graph/TimelineView.jsx` (drawing), `hooks/usePanZoom.js`.
+- **Layout:** columns of roughly 25 birth years, oldest on the left, each headed by an estimate of when its people were born, by decade ("1950s – 1960s"). A child is always right of their parents, whatever the years say, and someone with no birth year goes one column right of theirs. Empty stretches are skipped. The tree starts from the couple chosen in "Start from" (the same roots as the Drop-down view). Spouses are stacked; nobody is drawn twice.
+- **Lines:** each marriage, or single parent, has its own color (`route-1` to `route-6`; orange stays reserved for relationship paths). The parents' lines meet at a point showing the marriage year, then go to each child.
+- **Opening:** only the branches that fit the screen (shrunk to no less than 80%) start open, a generation at a time from the chosen couple; the rest fold into "+n more" cards, and clicking one opens up to 8. "Show all" opens everything and "Fit to screen" goes back.
+- **Slicing:** the "n children" button under a couple lists their children with checkboxes, All and None, at the top right where a person's card appears. Unticked children and everyone under them fold into the "+n more" card. Choices last while the view is open.
+- **Highlighting:** a relationship path is drawn in `path` and the other lines fade. A hidden person on a path, or one picked in search, is shown while it lasts.
+- **Not in this view:** ancestors of people who married in (choose their family in "Start from"), and links between two people who are each already drawn (cousins who married).
+
 ### Open items
 - Login, register, empty states, modals (new tree, delete confirmation), collapse/expand controls and sharing screens are not mocked yet.
 - Decided: every screen uses the one token set above. The Member artboard's light divider (#E3E8EE) is a typo; use `rule` (#D3E6F5) there like everywhere else. The mock-up canvas itself still shows the old Landing and Member values; `design.md` is the source of truth.

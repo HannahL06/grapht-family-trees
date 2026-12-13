@@ -99,7 +99,7 @@ function PersonSearch({ people, onPick, onQuery, hint }) {
 
 /**
  * The tree page's controls, shown in the top bar: tree name, search, the
- * Graph/Tree/Drop-down/Family switch and the relationship calculator. (Adding a member is the
+ * Graph/Tree/Drop-down/Family/Timeline switch and the relationship calculator. (Adding a member is the
  * floating + button on the canvas, not part of the top bar.)
  */
 export default function TreeToolbar({
@@ -132,6 +132,7 @@ export default function TreeToolbar({
           { value: 'tree', label: 'Tree' },
           { value: 'fold', label: 'Drop-down' },
           { value: 'family', label: 'Family' },
+          { value: 'timeline', label: 'Timeline' },
         ]}
       />
       <button
