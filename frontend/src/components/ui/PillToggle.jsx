@@ -9,7 +9,7 @@ export default function PillToggle({ options, value, onChange, compact = false, 
           type="button"
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`${size} cursor-pointer rounded-md text-sm ${
+          className={`${size} cursor-pointer rounded-md text-sm whitespace-nowrap ${
             o.value === value ? 'bg-chrome font-bold text-ink' : 'font-medium text-muted'
           }`}
         >

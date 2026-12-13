@@ -1,7 +1,5 @@
 import Graph from 'graphology'
 
-const CLEAR = 'rgba(0,0,0,0)'
-
 /** Stable per-person color group: a person keeps the same color between loads. */
 function shadeOf(id) {
   let h = 0
@@ -78,38 +76,81 @@ export function readPositions(graph) {
 const FADED = 0.35
 const PATH_EDGE_SIZE = 4
 
+const DISTANT = 0.35 // opacity of people far from the focused person
+const DIVORCED = 0.65 // faded, but still not mistaken for a parent line
+
+/** The focused person, their parents, siblings, partners and children, and the way back. */
+function closeFamily(graph, id, lineage) {
+  const parentsOf = (n) =>
+    graph.inNeighbors(n).filter((p) => graph.findEdge(p, n, (e, a) => a.relation === 'PARENT_OF'))
+  const childrenOf = (n) =>
+    graph.outNeighbors(n).filter((c) => graph.findEdge(n, c, (e, a) => a.relation === 'PARENT_OF'))
+  const parents = parentsOf(id)
+  return new Set([
+    id,
+    ...lineage,
+    ...parents,
+    ...parents.flatMap(childrenOf),
+    ...childrenOf(id),
+    ...graph.filterNeighbors(id, (other) =>
+      [...graph.edges(id, other), ...graph.edges(other, id)].some(
+        (e) => graph.getEdgeAttribute(e, 'relation') === 'MARRIED_TO',
+      ),
+    ),
+  ])
+}
+
 /**
  * Paint the graph with the current design tokens. Sigma draws on a canvas
  * and can't use CSS, so colors are written onto the nodes/edges themselves.
- * Parent edges are solid. Marriages are dashed (the plain layer is hidden,
- * the dashed layer shown); a divorced marriage is also faded.
+ * Parent and marriage edges are both solid and told apart by color; a divorced
+ * marriage is also faded.
  *
- * `path` (optional) is one relationship path from the API: {ancestor_id,
+ * `path` (optional) is one relationship path from the API: {ancestors: [{id}],
  * edges: [[parent_id, child_id], ...]}. Its edges are drawn thick in the
- * accent color, its common ancestor gets an ink outline and a bigger circle,
+ * accent color, its common ancestor (both, for a couple) gets an ink outline
+ * and a bigger circle,
  * and everyone and everything else is faded.
+ *
+ * `lineage` (optional) is a chain of person ids, the way back to the person the
+ * view was centred on before; its links are drawn in the accent color. The
+ * person the view is centred on now (`focusId`) is filled with the accent
+ * color and bigger, as are the lines to their parents, partner and children;
+ * everyone beyond their closest family (and siblings) is faded.
  */
-export function applyTheme(graph, tokens, path = null) {
+export function applyTheme(graph, tokens, path = null, lineage = [], focusId = null) {
+  const trail = new Set()
+  for (let i = 1; i < lineage.length; i++) {
+    trail.add(`${lineage[i - 1]}>${lineage[i]}`)
+    trail.add(`${lineage[i]}>${lineage[i - 1]}`)
+  }
   const pathEdges = new Set((path?.edges ?? []).map(([parent, child]) => `${parent}>${child}`))
   const pathNodes = new Set((path?.edges ?? []).flat())
+  const ancestorIds = new Set((path?.ancestors ?? []).map((a) => a.id))
+  const centred = !path && focusId && graph.hasNode(focusId) ? focusId : null
+  const close = centred ? closeFamily(graph, centred, lineage) : null
   graph.forEachNode((id, a) => {
     const b = a.shade === 'b'
-    const isAncestor = Boolean(path) && id === path.ancestor_id
+    const isFocus = id === centred
+    const isAncestor = ancestorIds.has(id) || isFocus
     graph.mergeNodeAttributes(id, {
-      color: b ? tokens.nodeB : tokens.nodeA,
+      color: isFocus ? tokens.accent : b ? tokens.nodeB : tokens.nodeA,
+      labelColor: isFocus ? tokens.onAccent : tokens.onNode,
       borderColor: isAncestor ? tokens.ink : b ? tokens.lineB : tokens.lineA, // the darker outline
       isAncestor,
-      opacity: path && !pathNodes.has(id) ? FADED : 1,
+      opacity: path && !pathNodes.has(id) ? FADED : close && !close.has(id) ? DISTANT : 1,
     })
   })
   graph.forEachEdge((id, a, source, target) => {
     const married = a.relation === 'MARRIED_TO'
     const onPath = pathEdges.has(`${source}>${target}`)
+    const own = source === centred || target === centred
+    const strong = onPath || own || (!path && trail.has(`${source}>${target}`))
+    const distant = close && !(close.has(source) && close.has(target))
     graph.mergeEdgeAttributes(id, {
-      color: onPath ? tokens.accent : married ? CLEAR : tokens.edge,
-      dashColor: married && !onPath ? tokens.edge : CLEAR,
-      size: onPath ? PATH_EDGE_SIZE : 1.4,
-      opacity: path && !onPath ? FADED : a.divorced ? 0.4 : 1,
+      color: strong ? tokens.accent : married ? tokens.married : tokens.edge,
+      size: strong ? PATH_EDGE_SIZE : 1.4,
+      opacity: path && !onPath ? FADED : distant ? DISTANT : a.divorced ? DIVORCED : 1,
     })
   })
 }

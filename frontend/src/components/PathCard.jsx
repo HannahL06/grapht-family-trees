@@ -47,9 +47,22 @@ function PathGlyph({ depthA, depthB }) {
   )
 }
 
+/**
+ * The ancestors' names: "Cora", or "Miriam and Harold Weiss" for a couple
+ * (the shared last name is said once).
+ */
+function ancestorNames(ancestors) {
+  const names = ancestors.map((a) => a.name ?? '')
+  if (names.length < 2) return names[0] ?? ''
+  const [first, second] = names
+  const last = second.split(' ').slice(1).join(' ')
+  const shortFirst = last && first.endsWith(` ${last}`) ? first.slice(0, -(last.length + 1)) : first
+  return `${shortFirst} and ${second}`
+}
+
 /** The small grey line beside the label: "through Cora", "direct line", "2 ways". */
 function caption(path) {
-  const parts = [path.depth_a === 0 || path.depth_b === 0 ? 'direct line' : `through ${path.ancestor_name}`]
+  const parts = [path.depth_a === 0 || path.depth_b === 0 ? 'direct line' : `through ${ancestorNames(path.ancestors)}`]
   if (path.route_count > 1) parts.push(`${path.route_count} ways`)
   return parts.join(', ')
 }
@@ -71,7 +84,9 @@ export default function PathCard({ path, selected, onClick }) {
     >
       <span className="flex items-baseline justify-between gap-2">
         <span className="font-display text-[17px] leading-tight font-medium">{path.label}</span>
-        <span className="text-[13px] whitespace-nowrap text-muted">{caption(path)}</span>
+        <span className="max-w-[55%] shrink-0 truncate text-[13px] text-muted" title={caption(path)}>
+          {caption(path)}
+        </span>
       </span>
       <PathGlyph depthA={path.depth_a} depthB={path.depth_b} />
     </button>

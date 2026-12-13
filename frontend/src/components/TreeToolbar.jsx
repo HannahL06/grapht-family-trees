@@ -8,10 +8,19 @@ const MAX_RESULTS = 50
  * Search: a button that expands into a field with a results list under it.
  * Searches `people` ({id, name}, the tree page already has everyone from the
  * graph), so results appear as you type with no request to the server.
+ * `onQuery` hears what is typed, so the large-tree bubble map can light up the
+ * matches; Enter puts the list away to see them (`hint` says so).
  */
-function PersonSearch({ people, onPick }) {
+function PersonSearch({ people, onPick, onQuery, hint }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [listShown, setListShown] = useState(true)
+
+  function type(text) {
+    setQuery(text)
+    setListShown(true)
+    onQuery?.(text)
+  }
 
   // Same match as the server's search: the name contains the text, any case.
   const results = useMemo(() => {
@@ -25,7 +34,7 @@ function PersonSearch({ people, onPick }) {
 
   function close() {
     setOpen(false)
-    setQuery('')
+    type('')
   }
 
   if (!open) {
@@ -51,7 +60,9 @@ function PersonSearch({ people, onPick }) {
           aria-label="Search for a person"
           placeholder="Find a person"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => type(e.target.value)}
+          onFocus={() => setListShown(true)}
+          onKeyDown={(e) => e.key === 'Enter' && setListShown(false)}
           className="min-w-0 flex-1 border-0 bg-transparent text-sm text-ink outline-0 placeholder:text-muted"
         />
         <button
@@ -63,7 +74,7 @@ function PersonSearch({ people, onPick }) {
           <CloseIcon size={13} strokeWidth={2.2} />
         </button>
       </div>
-      {query.trim() && (
+      {listShown && query.trim() && (
         <div className="absolute top-full left-0 z-30 mt-1.5 flex max-h-72 w-60 flex-col overflow-y-auto rounded-xl border border-rule bg-card p-1">
           {results.map((p) => (
             <button
@@ -79,6 +90,7 @@ function PersonSearch({ people, onPick }) {
             </button>
           ))}
           {results.length === 0 && <p className="px-2.5 py-2 text-sm text-muted">No matches</p>}
+          {hint && results.length > 0 && <p className="px-2.5 py-2 text-xs text-muted">{hint}</p>}
         </div>
       )}
     </div>
@@ -87,7 +99,7 @@ function PersonSearch({ people, onPick }) {
 
 /**
  * The tree page's controls, shown in the top bar: tree name, search, the
- * Graph/Tree switch and the relationship calculator. (Adding a member is the
+ * Graph/Tree/Drop-down/Family switch and the relationship calculator. (Adding a member is the
  * floating + button on the canvas, not part of the top bar.)
  */
 export default function TreeToolbar({
@@ -96,6 +108,8 @@ export default function TreeToolbar({
   view,
   onViewChange,
   onPick,
+  onQuery,
+  searchHint,
   calculatorOpen,
   onCalculatorToggle,
 }) {
@@ -107,7 +121,7 @@ export default function TreeToolbar({
       >
         {treeName}
       </span>
-      <PersonSearch people={people} onPick={onPick} />
+      <PersonSearch people={people} onPick={onPick} onQuery={onQuery} hint={searchHint} />
       <PillToggle
         compact
         label="Tree layout"
@@ -116,6 +130,8 @@ export default function TreeToolbar({
         options={[
           { value: 'graph', label: 'Graph' },
           { value: 'tree', label: 'Tree' },
+          { value: 'fold', label: 'Drop-down' },
+          { value: 'family', label: 'Family' },
         ]}
       />
       <button

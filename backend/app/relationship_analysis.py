@@ -6,6 +6,7 @@ from app.kinship import (
     Ancestors,
     classify_relationship,
     find_common_ancestors,
+    merge_couples,
     specific_label,
     trace_route,
 )
@@ -97,20 +98,34 @@ def _names(tree_id: str, person_ids: set[str]) -> dict[str, str]:
     return {row["id"]: row["name"] for row in rows}
 
 
+def _married_pairs(tree_id: str, person_ids: set[str]) -> set[frozenset[str]]:
+    """Which of these people are married to each other (any marriage,
+    divorced or not), as frozenset({id, id}) pairs, in one query."""
+    rows = read_query(
+        "MATCH (a:Person {tree_id: $tree_id})-[:MARRIED_TO]-(b:Person {tree_id: $tree_id}) "
+        "WHERE a.id IN $ids AND b.id IN $ids AND a.id < b.id "
+        "RETURN a.id AS a, b.id AS b",
+        {"tree_id": tree_id, "ids": list(person_ids)},
+    )
+    return {frozenset((row["a"], row["b"])) for row in rows}
+
+
 @router.get("/trees/{tree_id}/relationship-path")
 def get_relationship_path(tree_id: str, person_a: str, person_b: str):
     """How person B is related to person A (Task 3.4). One result per
     common ancestor and pair of distances (find_common_ancestors), closest
-    first, each with B's label (gendered from B's stored gender), how many
+    first (two married ancestors at the same distances are merged into one
+    path through the couple, see merge_couples), each with B's label (gendered from B's stored gender), how many
     generations the ancestor is above A and above B (depth_a, depth_b; 0 when
     the ancestor is that person), how many routes connect them through that
     ancestor, and the [parent_id, child_id] edges to highlight in the graph.
 
     Returns an object rather than a bare list so fields can be added later
     without breaking callers: {person_a, person_b, paths}. `paths` is empty
-    when the two have no common ancestor within MAX_GENERATIONS. Four queries
-    in all: the pair check, two APOC climbs and the ancestor names; the rest
-    runs in memory."""
+    when the two have no common ancestor within MAX_GENERATIONS. Five queries
+    in all: the pair check, two APOC climbs, the ancestor names and the
+    marriages between ancestors; the rest runs in memory. Each path has
+    `ancestors`: [{id, name}], one entry, or two for a couple."""
     if person_a == person_b:
         raise HTTPException(status_code=400, detail="Choose two different people")
     people = fetch_people(tree_id, [person_a, person_b])  # 404 unless both are in this tree
@@ -128,13 +143,19 @@ def get_relationship_path(tree_id: str, person_a: str, person_b: str):
         label = classify_relationship(c["depth_a"], c["depth_b"])
         paths.append({
             "ancestor_id": ancestor_id,
-            "ancestor_name": names.get(ancestor_id),
             "label": specific_label(label, people[person_b]),
             "depth_a": c["depth_a"],
             "depth_b": c["depth_b"],
             "route_count": routes_a * routes_b,
             "edges": sorted([parent, child] for parent, child in edges_a | edges_b),
         })
+
+    if paths:
+        married = _married_pairs(tree_id, {p["ancestor_id"] for p in paths})
+        paths = merge_couples(paths, married)
+    for path in paths:
+        path["ancestors"] = [{"id": i, "name": names.get(i)} for i in path.pop("ancestor_ids")]
+        del path["ancestor_id"]
 
     return {
         "person_a": {"id": person_a, "name": people[person_a]["name"]},

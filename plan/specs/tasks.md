@@ -397,6 +397,62 @@ Tests: `tests/integration/test_relationships_integration.py` (A→B then B→A i
 
 ---
 
+### 4.4a 3D Explore view (react-force-graph-3d) [ ]
+**Status (2026-12-09):** designed, not started. Optional feature: estimate ~4 hrs, not in the schedule totals. Do it after 4.3 (it reuses the relationship-path highlight) and before 4.6 (so the consistency pass covers it).
+
+A third view next to Graph and Tree: the same family drawn in 3D that you orbit, zoom and click through, for exploring how branches connect. It must look like Grapht (the 2D view's circles, names inside, token colors, light and dark), **not** like outer space: no starfield, no glow, no bloom, no lit spheres, no dark-only look.
+
+**Decisions (made, with reasons):**
+- **Library: `react-force-graph-3d`** (React wrapper over `3d-force-graph` and Three.js). It gives orbit/zoom/pan, click and hover events, camera fly-to, per-node and per-link styling and a 3D force layout. Rebuilding that on raw Three.js is a few hundred lines for no gain. Considered and not chosen: `reagraph` (fewer styling hooks), Cosmograph (2D-first, no per-node labels), raw Three.js (revisit only if the library blocks something below).
+- **Nodes are flat circle sprites, not 3D spheres.** A sprite always faces the camera, so a circle with the name inside stays readable from every angle and matches the 2D look exactly. Each sprite's picture is drawn once on a canvas: fill `node-a` or `node-b`, a darker outline (`line-a` / `line-b`), first name in `on-node` (DM Sans 500, `shortName()` from `graph/build.js`), and an `ink` ring for the common ancestor of a highlighted path.
+- **Colors come only from tokens**, read with the existing `useTokens()` (`theme.js`), so the theme toggle recolors it live. No hex values in the new files (task 4.6 checks this).
+- **Lazy-loaded.** Three.js is large. `TreeView` loads the 3D component with `React.lazy`, so people who stay in the 2D views never download it.
+- **Selection state stays in `TreeView`** (`selectedId`, `highlightedPath`, `onSelect`), exactly like `TreeGraph`, so the search box, `?selected=` link, member card and relationship calculator all work unchanged.
+
+**Install:** from `frontend/`: `npm install react-force-graph-3d`. This brings `three` and `3d-force-graph`. Check the peer dependency range allows React 19 (the app is on 19.x); if the install warns, record the workaround here. If code imports `three` or `d3-force-3d` directly, add them as explicit dependencies instead of relying on the transitive copy. Note the production bundle size of the lazy chunk (`npm run build`) in this task.
+
+**Files:**
+- `frontend/src/components/Tree3D.jsx` (new): the component. Props the same as `TreeGraph`: `{ data, selectedId, onSelect, path, children }` (no `view`; there is one 3D layout). `children` is the `MemberCard`, shown the same way (fixed at `top-[76px] right-6`, only when the person's data has loaded). The card does not need to follow the node, so none of `placeOverlay`'s per-frame math is needed.
+- `frontend/src/graph/build3d.js` (new): pure functions, no React, so they can be unit-tested once Vitest exists (5.7).
+  - `toForceData(data, previous)`: `{nodes: [{id, name, label, shade, x, y, z}], links: [{source, target, relation, divorced}]}`. `label` is `shortName(name)`; `shade` is `shadeOf(id)` (export `shadeOf` from `build.js`; today it is private); `previous` is a `Map(id -> {x, y, z})` read from the old nodes so an edit doesn't scramble a layout you were looking at (same idea as `readPositions`). **Build a new data object on every change:** the library rewrites `source` and `target` from ids into node objects, so reusing the old object breaks it.
+  - `nodeStyle(node, {tokens, selectedId, path})` returns `{fill, outline, ring, opacity, scale}` following the same rules as `applyTheme`: `isAncestor` gets the `ink` ring, people off the highlighted path fade to 0.35, the selected person is drawn bigger (about 1.5x) with an `ink` ring.
+  - `linkStyle(link, {tokens, path})` returns `{color, width}`: parent links `edge`, width 1; a link on the highlighted path `accent`, width about 3; off-path links faded; divorced marriages faded to 0.4.
+  - `pathSets(path)` builds the `parent>child` and node-id sets once, reusing the logic at the top of `applyTheme` (extract it from `build.js` rather than copying it).
+- `frontend/src/graph/sprites3d.js` (new): `makeNodeTexture({fill, outline, ring, label, onNode})` draws one circle on a 128 px canvas (scaled by devicePixelRatio, capped at 2) and returns a `THREE.CanvasTexture`; `textureFor(key, ...)` caches by `shade|ring|label|theme`; `disposeTextures()` frees them. Shrink the font until the name fits inside the circle, as the 2D view does.
+- `frontend/src/pages/TreeView.jsx`: `view` becomes `'graph' | 'tree' | 'explore'`. Render `TreeGraph` for the first two and `<Suspense fallback={...}><Tree3D .../></Suspense>` for `'explore'`, with the same `MemberCard` child. `changeView` already clears the selection; keep that. The `+` button and empty-tree message stay as they are.
+- `frontend/src/components/TreeToolbar.jsx`: add `{ value: 'explore', label: '3D' }` to the `PillToggle` options. Check it still fits at phone width (the toggle is `compact`).
+
+**How `Tree3D.jsx` works:**
+1. Hold a ref to the graph (`fgRef`) and measure the container with a `ResizeObserver`, passing `width` and `height` as props (the library does not size itself to a flex parent).
+2. Props on `ForceGraph3D`: `graphData` (from `toForceData`, rebuilt in a `useMemo` on `data`), `backgroundColor={tokens.canvas}`, `showNavInfo={false}`, `nodeLabel` (see the safety note below), `nodeThreeObject` (the sprite), `nodeThreeObjectExtend={false}`, `linkColor`, `linkWidth`, `linkOpacity`, `onNodeClick`, `onBackgroundClick`, `onNodeHover`, `cooldownTicks` (stop the simulation after it settles), `warmupTicks` so the first frame is already roughly laid out.
+3. **Sprites:** `nodeThreeObject` returns a `THREE.Sprite` (`SpriteMaterial` with `transparent: true`, `depthWrite: false`, `map` from `textureFor(...)`), scaled to one node diameter (start around 14 world units, tune by eye). Keep every sprite in a `Map(id -> sprite)`.
+4. **Selection and path changes must not rebuild the scene.** An effect on `[selectedId, path, tokens]` walks the `Map` and, per node, sets `material.opacity`, `scale` and swaps `material.map` between cached variants (plain / ring). Links are restyled by passing new `linkColor` / `linkWidth` accessors (cheap). Rebuild all sprites only when `data` or the theme changes, and call `disposeTextures()` plus `material.dispose()` for the old ones first (otherwise the GPU leaks memory on every edit).
+5. **Camera:** on `onNodeClick` call `onSelect(node.id)` and fly to it with `fg.cameraPosition(pos, node, ms)`, where `pos` sits about 90 units from the node along the current view direction (`distRatio` pattern from the library's click-to-focus example). An effect on `selectedId` does the same when the selection came from outside (search box, `?selected=`, calculator), so the camera moves for those too. `onBackgroundClick` calls `onSelect(null)`. After the first layout settles (`onEngineStop`, once per refit) call `fg.zoomToFit(400, 60)`. Refit on first load only, not after an edit, like `TreeGraph`'s `refit`. If `prefers-reduced-motion` is set, use a duration of 0.
+6. **Node dragging** stays at the library default (drag a person to move them; they stay where dropped). Orbit is drag on empty space, zoom is the wheel, pan is right-drag.
+7. **Cleanup:** on unmount call the graph's `_destructor()` (the library's teardown) and `disposeTextures()`. Check the dev-only double mount of React `StrictMode` doesn't leave two canvases.
+
+**Link styling (what the library can and can't do):**
+- No dashed links without custom code. Marriages (`MARRIED_TO`) are drawn thinner and in a lighter shade (`edge` at about 60% alpha) instead of dashed, and parent links are solid, so the two still read differently. A true dashed line (a custom `linkThreeObject` with `LineDashedMaterial`, `computeLineDistances()` and a `linkPositionUpdate` hook) is a possible later polish, not part of this task.
+- Per-link fading: pass the alpha in the `linkColor` string (`rgba(...)`); the library multiplies it with `linkOpacity`. **Verify this on the installed version**; if it ignores the alpha, fade by blending the color toward `tokens.canvas` instead.
+- Width 0 links are 1 px lines. The accent path edges use `linkWidth` > 0, which switches those to thin cylinders; confirm they still look right from far away.
+
+**Safety and robustness:**
+- **`nodeLabel` is rendered as HTML** (the hover tooltip). Names are user input, so escape them before returning them (replace `& < > " '`) or the tooltip is a script-injection hole. Show the full name there; the circle only has the first name.
+- **Memory:** one texture per person at 128 px is about 64 KB, so 2,000 people is about 128 MB of GPU memory. Above `NAME_LIMIT = 400` people, skip the per-person names and share four textures (shade x ring) between all nodes, the same trade the 2D view makes with `LABEL_MIN_RADIUS`. Names then come from the hover tooltip and the member card. A proper level-of-detail (names only for nodes near the camera) is a follow-up if big trees need it.
+- **No WebGL:** test `canvas.getContext('webgl2')` before mounting. If it fails, show a short message ("3D view needs WebGL") and leave the toggle on the previous view.
+- **Accessibility:** a canvas has no keyboard or screen-reader support. Give the container `role="img"` with an `aria-label` ("3D view of the family tree; use Graph or Tree view for keyboard access"). The 2D views stay the accessible path; the search box (which selects and flies the camera) works with the keyboard.
+- Empty tree and a one-person tree must not crash (the library needs at least an empty `nodes` array; zoom-to-fit on one node is skipped).
+
+**Optional step (after the above works): generations as layers.** Without it the 3D layout is a plain force cloud. To make it read as a family tree, pull each person toward a height by generation using the library's `d3Force('y', forceY(...).strength(0.08))`, importing `forceY` from `d3-force-3d`. The generation number is the rank `applyTreeLayout` already computes in `graph/layouts.js`; export a small `generationOf(graph)` from there instead of recomputing it. Judge it by eye on the seed family; drop it if it makes the picture worse (marriage links between branches can fight the pull).
+
+**Tests:** Vitest isn't installed until 5.7, so for now: after 5.7, unit-test `toForceData` (positions carried over, fresh object each call, divorced flag), `nodeStyle` and `linkStyle` (ancestor ring, fading, selected size), and `pathSets`. Until then check by hand: the seed family on the Docker test database (and the real seed on AuraDB), both themes, phone width, and add/delete a person while in 3D (the layout shouldn't jump). Run `npm run build` and `npm run lint` and note the lazy chunk's size here.
+
+**Docs to update when done:** `design.md` (Visual Design: a "3D view" paragraph with the sprite rules above; Frontend Architecture: the new files and the lazy import), the Graph/Tree toggle wording in `README.md` if it lists the views, (`/styleguide` needs nothing: no new `ui/` component is created).
+
+**Done when:** the toggle's 3D option shows the seed family as token-colored circles with names inside, on the page's own canvas color with no starfield; dragging orbits, the wheel zooms, clicking a person flies the camera to them and opens their card; picking someone in the search box or choosing a path in the relationship calculator does the same and highlights the route in the accent color with the rest faded; the theme toggle recolors it live; staying in the 2D views downloads no Three.js; and a build and lint run clean.
+
+---
+
 ### 4.2a Account management: edit profile, change password, delete account [ ]
 Today the Settings page shows the name and email read-only, and there is no way to change them, change the password, or delete the account. This task adds all three, backend and UI. Estimate 3.5 hrs. **Deferred (2026-12-09):** do it after 4.3 and 4.4. Not in this task, deliberately: **forgot-password / reset by email** and **email verification when changing an address**, which both need an email-sending service (backlog, Task 6.10 item 10).
 

@@ -424,3 +424,40 @@ def test_specific_label_uses_gender(label, gender, expected):
 def test_specific_label_falls_back_to_neutral(person):
     assert kinship.specific_label("parent", person) == "parent"
     assert kinship.specific_label("great-aunt/uncle", person) == "great-aunt/uncle"
+
+
+# --- merging married ancestors ---------------------------------------------
+
+def _path(ancestor, depth_a, depth_b, routes=1, edges=()):
+    return {"ancestor_id": ancestor, "depth_a": depth_a, "depth_b": depth_b,
+            "route_count": routes, "edges": [list(e) for e in edges]}
+
+
+def test_married_ancestors_at_the_same_distances_merge_into_one_path():
+    paths = [
+        _path("Ada", 2, 2, 1, [("Ada", "X"), ("X", "A")]),
+        _path("Bram", 2, 2, 2, [("Bram", "X"), ("X", "A")]),
+    ]
+    [merged] = kinship.merge_couples(paths, {frozenset({"Ada", "Bram"})})
+    assert merged["ancestor_ids"] == ["Ada", "Bram"]
+    assert merged["route_count"] == 2  # the larger, not the sum
+    assert merged["edges"] == [["Ada", "X"], ["Bram", "X"], ["X", "A"]]
+
+
+def test_unmarried_ancestors_stay_separate_with_one_id_each():
+    paths = [_path("Ada", 2, 2), _path("Bram", 2, 2)]
+    merged = kinship.merge_couples(paths, set())
+    assert [p["ancestor_ids"] for p in merged] == [["Ada"], ["Bram"]]
+
+
+def test_married_ancestors_at_different_distances_stay_separate():
+    paths = [_path("Ada", 2, 2), _path("Bram", 3, 2)]
+    merged = kinship.merge_couples(paths, {frozenset({"Ada", "Bram"})})
+    assert len(merged) == 2
+
+
+def test_each_path_merges_at_most_once_and_order_is_kept():
+    paths = [_path("Ada", 1, 1), _path("Zed", 2, 2), _path("Bram", 1, 1), _path("Cy", 1, 1)]
+    married = {frozenset({"Ada", "Bram"}), frozenset({"Ada", "Cy"})}
+    merged = kinship.merge_couples(paths, married)
+    assert [p["ancestor_ids"] for p in merged] == [["Ada", "Bram"], ["Zed"], ["Cy"]]
