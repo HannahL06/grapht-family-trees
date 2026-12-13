@@ -1,10 +1,11 @@
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app.core.db import read_query, run_in_transaction, run_query
+from app.core.db import Run, read_query, run_in_transaction, run_query
 from app.core.dependencies import get_current_user, require_tree_access
 
 router = APIRouter()
@@ -23,6 +24,25 @@ class TreeResponse(BaseModel):
     name: str
     owner_id: str
     member_count: int = 0
+    # UTC. None for trees made before these were recorded.
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def touch_tree(tree_id: str, run: Run = run_query) -> str:
+    """Record that something in this tree changed, and return the time
+    saved. Call it after every write to a tree, its people or their
+    relationships; pass `run` to do it inside that write's transaction."""
+    now = _now()
+    run(
+        "MATCH (t:Tree {id: $tree_id}) SET t.updated_at = $now",
+        {"tree_id": tree_id, "now": now},
+    )
+    return now
 
 
 def _member_count(tree_id: str) -> int:
@@ -34,9 +54,17 @@ def _member_count(tree_id: str) -> int:
 
 @router.post("/trees", response_model=TreeResponse)
 def create_tree(body: TreeCreate, current_user: dict = Depends(get_current_user)):
-    tree = {"id": str(uuid.uuid4()), "name": body.name, "owner_id": current_user["id"]}
+    now = _now()
+    tree = {
+        "id": str(uuid.uuid4()),
+        "name": body.name,
+        "owner_id": current_user["id"],
+        "created_at": now,
+        "updated_at": now,
+    }
     run_query(
-        "CREATE (t:Tree {id: $id, name: $name, owner_id: $owner_id})",
+        "CREATE (t:Tree {id: $id, name: $name, owner_id: $owner_id, "
+        "created_at: $created_at, updated_at: $updated_at})",
         tree,
     )
     return tree
@@ -48,6 +76,7 @@ def list_trees(current_user: dict = Depends(get_current_user)):
         "MATCH (t:Tree {owner_id: $owner_id}) "
         "OPTIONAL MATCH (p:Person {tree_id: t.id}) "
         "RETURN t.id AS id, t.name AS name, t.owner_id AS owner_id, "
+        "t.created_at AS created_at, t.updated_at AS updated_at, "
         "count(p) AS member_count",
         {"owner_id": current_user["id"]},
     )
@@ -66,6 +95,7 @@ def update_tree(body: TreeUpdate, tree: dict = Depends(require_tree_access)):
             {"id": tree["id"], "name": body.name},
         )
         tree["name"] = body.name
+        tree["updated_at"] = touch_tree(tree["id"])
     return {**tree, "member_count": _member_count(tree["id"])}
 
 

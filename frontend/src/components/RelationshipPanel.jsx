@@ -11,14 +11,23 @@ import { CloseIcon } from './ui'
  * scrolls, so the tree stays where it is. The picked path is passed up with
  * onHighlight so the tree can colour its edges; nothing is highlighted
  * until a card is picked. `showsPaths` is false in a view that can't draw one;
- * the panel then says so and marks no card.
+ * the panel then says so and marks no card. Choosing someone in the tree
+ * (`selectedId`) puts them in whichever field is still empty.
  */
-export default function RelationshipPanel({ treeId, people, initialA, showsPaths = true, onHighlight, onClose }) {
+export default function RelationshipPanel({ treeId, people, initialA, selectedId = null, showsPaths = true, onHighlight, onClose }) {
   const [a, setA] = useState(initialA ?? null)
   const [b, setB] = useState(null)
   const [result, setResult] = useState(null) // { a, b, paths } for the people it was fetched for
   const [picked, setPicked] = useState(null) // index of the highlighted card
   const [failure, setFailure] = useState(null) // { a, b, message } for the people that failed
+
+  // starts as the current selection, so only a later choice fills a field
+  const [seen, setSeen] = useState(selectedId)
+  if (selectedId !== seen) {
+    setSeen(selectedId)
+    if (selectedId && !a && selectedId !== b) setA(selectedId)
+    else if (selectedId && !b && selectedId !== a) setB(selectedId)
+  }
 
   const ready = Boolean(a && b && a !== b)
 

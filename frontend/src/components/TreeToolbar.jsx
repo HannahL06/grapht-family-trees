@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, CloseIcon, PillToggle, RelationshipIcon, SearchIcon } from './ui'
+import { Button, CloseIcon, PillToggle, SearchIcon } from './ui'
 
 // Most matches listed at once; type more to narrow it down.
 const MAX_RESULTS = 50
@@ -99,8 +99,8 @@ function PersonSearch({ people, onPick, onQuery, hint }) {
 
 /**
  * The tree page's controls, shown in the top bar: tree name, search, the
- * Graph/Tree/Drop-down/Family/Timeline switch and the relationship calculator. (Adding a member is the
- * floating + button on the canvas, not part of the top bar.)
+ * Graph/Tree/Drop-down/Family/Timeline switch. (The relationship calculator and adding a member are
+ * floating buttons on the canvas, not part of the top bar.)
  */
 export default function TreeToolbar({
   people,
@@ -110,8 +110,6 @@ export default function TreeToolbar({
   onPick,
   onQuery,
   searchHint,
-  calculatorOpen,
-  onCalculatorToggle,
 }) {
   return (
     <>
@@ -135,19 +133,6 @@ export default function TreeToolbar({
           { value: 'timeline', label: 'Timeline' },
         ]}
       />
-      <button
-        type="button"
-        aria-pressed={calculatorOpen}
-        aria-label="Relationship calculator"
-        title="Relationship calculator"
-        onClick={onCalculatorToggle}
-        className={`inline-flex size-9 cursor-pointer items-center justify-center gap-2 rounded-lg border border-rule text-sm font-medium text-ink hover:bg-hover xl:w-auto xl:px-3.5 ${
-          calculatorOpen ? 'bg-chrome' : 'bg-transparent'
-        }`}
-      >
-        <RelationshipIcon size={16} strokeWidth={1.7} className="text-accent" />
-        <span className="hidden xl:inline">Relationship calculator</span>
-      </button>
     </>
   )
 }

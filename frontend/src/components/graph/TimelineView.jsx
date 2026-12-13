@@ -54,6 +54,21 @@ function Station({ person, selected, end, onPath, onPick }) {
   )
 }
 
+/** A wide invisible line over a drawn one, so it can be clicked. */
+const HitLine = ({ d, title, onClick }) => (
+  <path
+    data-line
+    d={d}
+    fill="none"
+    strokeWidth="14"
+    onClick={onClick}
+    className="cursor-pointer stroke-transparent hover:stroke-accent/25"
+    style={{ pointerEvents: 'stroke' }}
+  >
+    <title>{title}</title>
+  </path>
+)
+
 /** Tick which of a family's children are drawn. */
 function ChildPicker({ title, childList, hidden, onChange, onClose }) {
   const ids = childList.map((c) => c.id)
@@ -110,7 +125,7 @@ function ChildPicker({ title, childList, hidden, onChange, onClose }) {
  *  - details: the people list, for years
  *  - children: the selected person's card
  */
-export default function TimelineView({ data, details, selectedId, onSelect, path = null, children }) {
+export default function TimelineView({ data, details, selectedId, onSelect, path = null, onAddChild, onAddSibling, children }) {
   const family = useMemo(() => (data && details ? buildFamily(data, details) : null), [data, details])
   const roots = useMemo(() => (family ? findRoots(family) : []), [family])
   // children shown (true) or hidden (false) by hand; the rest follow what fits
@@ -233,6 +248,15 @@ export default function TimelineView({ data, details, selectedId, onSelect, path
     }
   }
 
+  /** Open every branch, or fold away all the first couple's descendants. */
+  function setAll(shown) {
+    setOverrides(new Map([...family.parents.keys()].map((id) => [id, shown])))
+    setPicking(null)
+    // a selection would keep its own branch open
+    onSelect(null)
+    setPan(null)
+  }
+
   function chooseRoot(id) {
     setChoice({ id, for: wantedKey })
     setPicking(null)
@@ -294,20 +318,36 @@ export default function TimelineView({ data, details, selectedId, onSelect, path
                 />
               ))
             })}
+            {/* click the parents' lines for a child, a child's line for a sibling */}
+            {lines.map(({ f, parents, children: kids }) => (
+              <g key={`hit:${f.unit.key}/${f.key}`}>
+                {kids
+                  .filter((k) => k.childId)
+                  .map((k) => (
+                    <HitLine key={k.key} d={k.d} title="Add a sibling" onClick={() => onAddSibling(k.childId)} />
+                  ))}
+                {parents.map((p) => (
+                  <HitLine key={p.id} d={p.d} title="Add a child" onClick={() => onAddChild(f.parentIds)} />
+                ))}
+              </g>
+            ))}
           </svg>
           {/* where the parents' lines meet: the marriage year */}
           {lines.map(({ f, hub }) => (
-            <span
+            <button
               key={`${f.unit.key}/${f.key}`}
-              title={f.marriage?.divorced ? 'Divorced' : undefined}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-card text-[11px] font-medium whitespace-nowrap text-muted ${BORDER[f.color]} ${
+              type="button"
+              title={f.marriage?.divorced ? 'Divorced. Add a child' : 'Add a child'}
+              aria-label={`Add a child of ${f.parentIds.map(nameOf).join(' and ')}`}
+              onClick={() => onAddChild(f.parentIds)}
+              className={`cursor-pointer p-0 hover:bg-hover absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-card text-[11px] font-medium whitespace-nowrap text-muted ${BORDER[f.color]} ${
                 f.marriage?.year || f.marriage?.divorced ? 'px-1.5' : 'size-3'
               }`}
               style={{ left: hub.x, top: hub.y }}
             >
               {f.marriage?.year}
               {f.marriage?.divorced && ' div.'}
-            </span>
+            </button>
           ))}
           {layout.units.map((unit) => (
             <div key={unit.key}>
@@ -397,17 +437,17 @@ export default function TimelineView({ data, details, selectedId, onSelect, path
         />
       )}
 
-      {/* open everything, or go back to what fits */}
+      {/* open or fold every branch, or go back to what fits */}
       {layout && (
         <div data-overlay className="absolute bottom-4 left-4 z-10 flex gap-2">
           <Button
             variant="soft"
-            onClick={() => {
-              setOverrides(new Map([...family.parents.keys()].map((id) => [id, true])))
-              setPan(null)
-            }}
+            onClick={() => setAll(true)}
           >
-            Show all
+            Expand all
+          </Button>
+          <Button variant="soft" onClick={() => setAll(false)}>
+            Hide all
           </Button>
           <Button
             variant="soft"

@@ -21,7 +21,7 @@ import FamilyView from '../components/graph/FamilyView'
 import TimelineView from '../components/graph/TimelineView'
 import TreeGraph from '../components/graph/TreeGraph'
 import TreeToolbar from '../components/TreeToolbar'
-import { AppShell, PlusIcon } from '../components/ui'
+import { AppShell, PlusIcon, RelationshipIcon } from '../components/ui'
 import { useFocusWindow } from '../hooks/useFocusWindow'
 
 const RELATIVE_LABEL = { parent: 'parent', spouse: 'spouse', child: 'child' }
@@ -45,6 +45,7 @@ export default function TreeView() {
   const [highlightedPath, setHighlightedPath] = useState(null)
   // Which dialog is open: null | {type:'add'} | {type:'edit'} | {type:'delete'}
   // | {type:'relative', kind:'parent'|'spouse'|'child'}
+  // | {type:'branch', title, parentIds}  (a child or sibling, from clicking a line)
   const [dialog, setDialog] = useState(null)
   // Set once the new person of an add-relative flow exists, so a retry after a
   // failed link doesn't create a second person.
@@ -76,7 +77,7 @@ export default function TreeView() {
   }, [treeId, version])
 
   const folded = view === 'fold'
-  const needsYears = folded || view === 'family' || view === 'timeline'
+  const needsYears = view !== 'tree' // the Graph view shows years when zoomed in
   useEffect(() => {
     if (!needsYears) return
     let cancelled = false
@@ -164,6 +165,42 @@ export default function TreeView() {
     await createAndLink(values, { personId: selectedId, kind })
   }
 
+  // Clicking a marriage line adds that couple's child; clicking a parent-child
+  // line adds a sibling of that child.
+  function addChildOf(parentIds) {
+    const who = parentIds.map((id) => names.get(id)).join(' and ')
+    setDialog({ type: 'branch', title: `Add a child of ${who}`, parentIds })
+  }
+
+  function addSiblingOf(childId) {
+    const parentIds = (graphData?.edges ?? [])
+      .filter((e) => e.type === 'PARENT_OF' && e.target === childId)
+      .map((e) => e.source)
+    if (parentIds.length) {
+      setDialog({ type: 'branch', title: `Add a sibling of ${names.get(childId)}`, parentIds })
+    }
+  }
+
+  async function submitBranch({ person, parentIds }) {
+    if (!createdRef.current) {
+      createdRef.current = (await createPerson(treeId, person)).id
+      setVersion((v) => v + 1)
+    }
+    const newId = createdRef.current
+    try {
+      // posting a link that already exists is harmless, so a retry is safe
+      for (const parentId of parentIds) await createRelationship(treeId, parentId, newId, 'PARENT_OF')
+    } catch {
+      const msg = `${person.name} was added, but linking them to their parents failed. Press the button again to retry.`
+      const err = new Error(msg)
+      err.userMessage = msg
+      throw err
+    }
+    createdRef.current = null
+    setVersion((v) => v + 1)
+    setSelectedId(newId)
+  }
+
   async function confirmDelete() {
     await deletePerson(treeId, selectedId)
     setSelectedId(null)
@@ -192,8 +229,6 @@ export default function TreeView() {
           ? 'Press Enter to see them on the map'
           : undefined
       }
-      calculatorOpen={calculatorOpen}
-      onCalculatorToggle={() => setCalculatorOpen((open) => !open)}
     />
   )
 
@@ -222,6 +257,8 @@ export default function TreeView() {
             details={details}
             selectedId={selectedId}
             onSelect={setSelectedId}
+            onAddChild={addChildOf}
+            onAddSibling={addSiblingOf}
           >
             {memberCard}
           </FamilyView>
@@ -232,6 +269,8 @@ export default function TreeView() {
             selectedId={selectedId}
             onSelect={setSelectedId}
             path={highlightedPath}
+            onAddChild={addChildOf}
+            onAddSibling={addSiblingOf}
           >
             {memberCard}
           </TimelineView>
@@ -242,6 +281,8 @@ export default function TreeView() {
             selectedId={selectedId}
             onSelect={setSelectedId}
             path={highlightedPath}
+            onAddChild={addChildOf}
+            onAddSibling={addSiblingOf}
           >
             {memberCard}
           </FoldTree>
@@ -251,11 +292,14 @@ export default function TreeView() {
             focus={focus.window?.focus}
             onFocus={focus.focusOn}
             names={names}
+            people={details}
             search={search}
             view={view}
             selectedId={selectedId}
             onSelect={setSelectedId}
             path={highlightedPath}
+            onAddChild={addChildOf}
+            onAddSibling={addSiblingOf}
           >
             {memberCard}
           </TreeGraph>
@@ -273,8 +317,20 @@ export default function TreeView() {
             total={names.size}
           />
         )}
-        {/* Add member: a small button floating in the top-right corner of the canvas,
-            right under the user menu in the top bar. */}
+        {/* The calculator and Add member buttons float side by side in the top-right
+            corner of the canvas, under the user menu in the top bar. */}
+        <button
+          type="button"
+          aria-pressed={calculatorOpen}
+          aria-label="Relationship calculator"
+          title="Relationship calculator"
+          onClick={() => setCalculatorOpen((open) => !open)}
+          className={`absolute top-4 right-20 z-20 flex size-11 cursor-pointer items-center justify-center rounded-full border border-rule text-accent shadow-card hover:bg-hover ${
+            calculatorOpen ? 'bg-chrome' : 'bg-card'
+          }`}
+        >
+          <RelationshipIcon size={20} strokeWidth={1.8} />
+        </button>
         <button
           type="button"
           aria-label="Add member"
@@ -297,6 +353,7 @@ export default function TreeView() {
           treeId={treeId}
           people={graphData?.nodes ?? []}
           initialA={selectedId}
+          selectedId={selectedId}
           onHighlight={setHighlightedPath}
           // the Family view shows close relatives only, so it draws no paths
           showsPaths={view !== 'family'}
@@ -332,6 +389,15 @@ export default function TreeView() {
           submitLabel="Add"
           askMarriageYear={dialog.kind === 'spouse'}
           onSubmit={(values) => submitRelative(dialog.kind, values)}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog?.type === 'branch' && (
+        <MemberFormDialog
+          title={dialog.title}
+          submitLabel="Add"
+          parentChoices={dialog.parentIds.map((id) => ({ id, name: names.get(id) }))}
+          onSubmit={submitBranch}
           onClose={closeDialog}
         />
       )}

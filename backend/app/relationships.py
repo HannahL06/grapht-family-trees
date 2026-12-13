@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from app.core.db import Run, read_query, run_in_transaction, run_query
 from app.core.dependencies import require_tree_access
 from app.relationship_analysis import get_ancestors
+from app.trees import touch_tree
 
 # Every route here is under /trees/{tree_id}/..., so the access check is
 # attached to the whole router: no route in this file can forget it.
@@ -216,6 +217,7 @@ def _create_locked(run: Run, tree_id: str, body: RelationshipCreate, sent: set[s
                 },
             )
 
+    touch_tree(tree_id, run)
     return {
         "relationship_id": relationship_id,
         "person_a_id": body.person_a_id,
@@ -266,6 +268,7 @@ def update_relationship(tree_id: str, relationship_id: str, body: RelationshipUp
             f"(:Person {{tree_id: $tree_id}}) SET {set_clause}",
             {"tree_id": tree_id, "rid": relationship_id, **updates},
         )
+        touch_tree(tree_id)
     current = read_query(
         "MATCH (:Person {tree_id: $tree_id})-[r:MARRIED_TO {id: $rid}]->"
         "(:Person {tree_id: $tree_id}) "
@@ -298,3 +301,4 @@ def delete_relationship(tree_id: str, relationship_id: str):
     )
     if rows[0]["c"] == 0:
         raise HTTPException(status_code=404, detail="Relationship not found")
+    touch_tree(tree_id)

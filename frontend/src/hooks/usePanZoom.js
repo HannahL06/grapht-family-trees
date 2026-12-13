@@ -60,7 +60,7 @@ export function usePanZoom(fallback, onBackground) {
 
   const handlers = {
     onPointerDown(e) {
-      if (e.button !== 0 || e.target.closest('button, select, [data-overlay]')) return
+      if (e.button !== 0 || e.target.closest('button, select, [data-overlay], [data-line]')) return
       e.currentTarget.setPointerCapture(e.pointerId)
       dragRef.current = { x: e.clientX, y: e.clientY, from: view, moved: false }
     },
