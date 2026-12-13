@@ -107,8 +107,8 @@ function closeFamily(graph, id, lineage) {
  * marriage is also faded.
  *
  * `path` (optional) is one relationship path from the API: {ancestors: [{id}],
- * edges: [[parent_id, child_id], ...]}. Its edges are drawn thick in the
- * accent color, its common ancestor (both, for a couple) gets an ink outline
+ * edges: [[parent_id, child_id], ...], ends: [id, id]}. Its edges are drawn thick in the
+ * path color, the two people asked about are filled with it, its common ancestor (both, for a couple) gets an ink outline
  * and a bigger circle,
  * and everyone and everything else is faded.
  *
@@ -127,6 +127,7 @@ export function applyTheme(graph, tokens, path = null, lineage = [], focusId = n
   const pathEdges = new Set((path?.edges ?? []).map(([parent, child]) => `${parent}>${child}`))
   const pathNodes = new Set((path?.edges ?? []).flat())
   const ancestorIds = new Set((path?.ancestors ?? []).map((a) => a.id))
+  const ends = new Set(path?.ends ?? [])
   const centred = !path && focusId && graph.hasNode(focusId) ? focusId : null
   const close = centred ? closeFamily(graph, centred, lineage) : null
   graph.forEachNode((id, a) => {
@@ -134,9 +135,10 @@ export function applyTheme(graph, tokens, path = null, lineage = [], focusId = n
     const isFocus = id === centred
     const isAncestor = ancestorIds.has(id) || isFocus
     graph.mergeNodeAttributes(id, {
-      color: isFocus ? tokens.accent : b ? tokens.nodeB : tokens.nodeA,
-      labelColor: isFocus ? tokens.onAccent : tokens.onNode,
-      borderColor: isAncestor ? tokens.ink : b ? tokens.lineB : tokens.lineA, // the darker outline
+      color: ends.has(id) ? tokens.path : isFocus ? tokens.accent : b ? tokens.nodeB : tokens.nodeA,
+      labelColor: ends.has(id) ? tokens.onPath : isFocus ? tokens.onAccent : tokens.onNode,
+      // the darker outline
+      borderColor: isAncestor ? tokens.ink : pathNodes.has(id) ? tokens.path : b ? tokens.lineB : tokens.lineA,
       isAncestor,
       opacity: path && !pathNodes.has(id) ? FADED : close && !close.has(id) ? DISTANT : 1,
     })
@@ -148,7 +150,7 @@ export function applyTheme(graph, tokens, path = null, lineage = [], focusId = n
     const strong = onPath || own || (!path && trail.has(`${source}>${target}`))
     const distant = close && !(close.has(source) && close.has(target))
     graph.mergeEdgeAttributes(id, {
-      color: strong ? tokens.accent : married ? tokens.married : tokens.edge,
+      color: onPath ? tokens.path : strong ? tokens.accent : married ? tokens.married : tokens.edge,
       size: strong ? PATH_EDGE_SIZE : 1.4,
       opacity: path && !onPath ? FADED : distant ? DISTANT : a.divorced ? DIVORCED : 1,
     })

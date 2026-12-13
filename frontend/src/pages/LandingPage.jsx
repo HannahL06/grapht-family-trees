@@ -54,16 +54,17 @@ function FamilyGraphIllustration() {
           strokeDasharray="5 4"
         />
       </g>
-      <g className="fill-node-a stroke-line-a" strokeWidth="1.2">
+      <circle cx={HUB[0]} cy={HUB[1]} r="22" fill="none" strokeWidth="1.5" className="stroke-accent opacity-35" />
+      <g className="fill-node-a stroke-page" strokeWidth="2.5">
         {NODES_A.map(([x, y]) => (
           <circle key={`a${x}-${y}`} cx={x} cy={y} r="9" />
         ))}
       </g>
-      <g className="fill-node-b stroke-line-b" strokeWidth="1.2">
+      <g className="fill-node-b stroke-page" strokeWidth="2.5">
         {NODES_B.map(([x, y]) => (
           <circle key={`n${x}-${y}`} cx={x} cy={y} r="9" />
         ))}
-        <circle cx={HUB[0]} cy={HUB[1]} r="12" />
+        <circle cx={HUB[0]} cy={HUB[1]} r="13" className="fill-accent" />
         <circle cx="440" cy="200" r="11" />
       </g>
     </svg>
@@ -143,7 +144,7 @@ export default function LandingPage() {
   // Logged-in visitors skip registration
   const start = isLoggedIn() ? '/trees' : '/register'
   const cta =
-    'inline-flex min-h-11 items-center rounded-full bg-accent px-[26px] text-[15px] font-medium text-on-accent no-underline hover:opacity-90'
+    'inline-flex min-h-11 items-center rounded-full bg-accent px-[26px] text-[15px] font-medium text-on-accent no-underline shadow-card hover:opacity-90'
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink">
@@ -153,8 +154,13 @@ export default function LandingPage() {
       </header>
 
       <main className="flex flex-1 flex-col">
-        <h1 className="mx-6 mt-14 text-center font-hero text-[clamp(44px,7vw,96px)] leading-[1.05] font-medium tracking-[-0.02em]">
-          See your whole family.
+        <p className="mt-10 flex items-center justify-center gap-3 px-6 text-xs font-bold tracking-[0.14em] text-muted uppercase">
+          <span aria-hidden="true" className="h-px w-7 bg-accent" />
+          Your family, connected
+          <span aria-hidden="true" className="h-px w-7 bg-accent" />
+        </p>
+        <h1 className="mx-6 mt-4 text-center font-hero text-[clamp(44px,7vw,96px)] leading-[1.05] font-medium tracking-[-0.02em]">
+          See your <span className="text-accent">whole family.</span>
         </h1>
         <p className="mx-auto mt-5 max-w-xl px-6 text-center text-lg leading-relaxed text-muted">
           Grapht turns the people in your family into a tree you can explore, search and keep up to
@@ -167,7 +173,7 @@ export default function LandingPage() {
         </div>
 
         {/* side margins grow with the screen so the band doesn't run edge to edge */}
-        <section className="relative mx-[clamp(32px,14vw,240px)] mt-12 min-h-[480px] overflow-hidden rounded-t-[48px] bg-band">
+        <section className="relative mx-[clamp(32px,14vw,240px)] mt-12 min-h-[480px] bg-dots overflow-hidden rounded-t-3xl border border-b-0 border-rule bg-canvas">
           <FamilyGraphIllustration />
         </section>
 
@@ -231,7 +237,7 @@ export default function LandingPage() {
         </section>
 
         <section className="mx-auto w-full max-w-[1120px] px-8 py-28">
-          <div className="flex flex-col items-center rounded-[28px] bg-band px-8 py-16 text-center">
+          <div className="flex flex-col items-center bg-dots rounded-3xl border border-rule bg-canvas px-8 py-16 text-center">
             <h2 className={sectionTitle}>Start your family tree today.</h2>
             <p className="mt-4 max-w-md text-base leading-relaxed text-muted">
               Create an account and add your first person in a minute.

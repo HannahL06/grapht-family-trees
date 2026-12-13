@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { errorMessage, login } from '../api/auth'
-import { AppShell, Button, Card, TextField } from '../components/ui'
+import { AccentRule, AppShell, Button, Card, TextField } from '../components/ui'
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -26,6 +26,7 @@ export default function LoginPage() {
   return (
     <AppShell>
       <Card className="mx-auto max-w-md">
+        <AccentRule className="mb-4" />
         <h1 className="mb-6 font-display text-4xl leading-none font-medium">Log in</h1>
         <form onSubmit={onSubmit} className="grid gap-4">
           <TextField

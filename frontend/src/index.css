@@ -32,6 +32,11 @@
   --line-b: #55a6de;
   --edge: #a9bccd;
   --married: #5c749e; /* marriage lines in the graph */
+  --path: #c2410c; /* a highlighted relationship path: orange stands out from the blues */
+  --path-soft: #fff4ec;
+  --on-path: #ffffff;
+  --dot: #c5daec; /* the dot grid behind trees and pictures */
+  --shadow: 0 1px 2px rgb(15 42 67 / 0.05), 0 8px 24px -12px rgb(15 42 67 / 0.18);
 }
 
 [data-theme='dark'] {
@@ -54,6 +59,11 @@
   --line-b: #c3e0fa;
   --edge: #3a4961;
   --married: #5a76a8;
+  --path: #fb923c;
+  --path-soft: #3a2619;
+  --on-path: #0b1220;
+  --dot: #1f2d45;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.55);
 }
 
 /* Expose tokens as Tailwind utilities. `inline` makes utilities point at the
@@ -77,6 +87,11 @@
   --color-line-b: var(--line-b);
   --color-edge: var(--edge);
   --color-married: var(--married);
+  --color-path: var(--path);
+  --color-path-soft: var(--path-soft);
+  --color-on-path: var(--on-path);
+
+  --shadow-card: var(--shadow);
 
   --font-sans: 'DM Sans', system-ui, sans-serif;
   /* every heading: page titles, card and dialog titles, the landing headline.
@@ -88,6 +103,12 @@
 /* The logo is dark navy; in dark mode draw it light instead (same shape). */
 [data-theme='dark'] .logo-img {
   filter: brightness(0) invert(0.92);
+}
+
+/* A faint dot grid, over whatever background color the element has. */
+@utility bg-dots {
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 22px 22px;
 }
 
 @layer base {

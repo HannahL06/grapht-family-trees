@@ -202,7 +202,7 @@ export default function TreeView() {
     <AppShell fill toolbar={toolbar}>
       {/* Clicking a person selects them and pops their card up beside them;
           clicking empty canvas clears the selection (handled in TreeGraph). */}
-      <main className="relative min-h-[300px] min-w-0 flex-[999_1_560px] overflow-hidden bg-canvas">
+      <main className="relative min-h-[300px] min-w-0 flex-[999_1_560px] overflow-hidden bg-canvas bg-dots">
         {view === 'family' ? (
           <FamilyView
             data={graphData}

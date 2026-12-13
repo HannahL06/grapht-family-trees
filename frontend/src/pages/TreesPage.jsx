@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { errorMessage } from '../api/auth'
 import { createTree, getTrees } from '../api/trees'
-import { AppShell, Button, PlusIcon, TextField } from '../components/ui'
+import { AppShell, Button, ChevronRightIcon, PageTitle, PlusIcon, TextField } from '../components/ui'
 
 // Decorative thumbnail: same little graph on every card, rotated by a
 // number derived from the tree id so cards look different but stay stable.
@@ -15,13 +15,11 @@ function hash(str) {
 function Thumbnail({ id }) {
   const h = hash(id)
   const rotation = h % 360
-  const alt = h % 2 === 1 // alternate node colors, purely for variety
-  const fill = alt ? 'var(--node-b)' : 'var(--node-a)'
-  const stroke = alt ? 'var(--line-b)' : 'var(--line-a)'
+  const alt = h % 2 === 1 // which node color leads, purely for variety
+  const [first, second] = alt ? ['var(--node-b)', 'var(--node-a)'] : ['var(--node-a)', 'var(--node-b)']
   return (
-    // fills the upper part of the card; the translucent name banner covers the rest
     <svg
-      className="absolute inset-x-0 top-0 h-[72%] w-full"
+      className="h-full w-full"
       viewBox="0 0 260 150"
       preserveAspectRatio="xMidYMid meet"
       aria-hidden="true"
@@ -36,12 +34,12 @@ function Thumbnail({ id }) {
             <line x1="70" y1="40" x2="40" y2="70" />
             <line x1="200" y1="105" x2="225" y2="75" />
           </g>
-          <g fill={fill} stroke={stroke} strokeWidth="1.2">
+          <g fill={first} stroke="var(--page)" strokeWidth="2">
             <circle cx="130" cy="75" r="9" />
-            <circle cx="70" cy="40" r="7" />
-            <circle cx="95" cy="120" r="7" />
+            <circle cx="70" cy="40" r="7" fill={second} />
+            <circle cx="95" cy="120" r="7" fill={second} />
             <circle cx="190" cy="35" r="7" />
-            <circle cx="200" cy="105" r="7" />
+            <circle cx="200" cy="105" r="7" fill={second} />
             <circle cx="130" cy="20" r="7" />
             <circle cx="40" cy="70" r="6" />
             <circle cx="225" cy="75" r="6" />
@@ -51,19 +49,29 @@ function Thumbnail({ id }) {
   )
 }
 
-/** The whole card is the graph picture; name and count sit on a translucent banner at the bottom. */
+/** The graph picture over a footer with the tree's name and size. */
 function TreeCard({ tree }) {
   return (
     <Link
       to={`/trees/${tree.id}`}
-      className="group relative block h-60 overflow-hidden rounded-xl border border-rule bg-canvas text-ink no-underline hover:border-accent"
+      className="group flex h-60 flex-col overflow-hidden rounded-2xl border border-rule bg-card text-ink no-underline shadow-card hover:border-accent"
     >
-      <Thumbnail id={tree.id} />
-      <div className="absolute inset-x-0 bottom-0 bg-page/70 px-4 pt-3 pb-3.5 backdrop-blur-[3px]">
-        <div className="truncate font-display text-2xl leading-[1.15] font-medium">{tree.name}</div>
-        <div className="mt-1 text-[13px] text-muted">
-          {tree.member_count} {tree.member_count === 1 ? 'member' : 'members'}
+      <div className="bg-dots h-40 bg-canvas">
+        <Thumbnail id={tree.id} />
+      </div>
+      <div className="flex flex-1 items-center justify-between gap-3 border-t border-rule px-[18px]">
+        <div className="min-w-0">
+          <div className="truncate font-display text-[21px] leading-tight font-medium">{tree.name}</div>
+          <div className="mt-0.5 text-[13px] text-muted">
+            {tree.member_count} {tree.member_count === 1 ? 'member' : 'members'}
+          </div>
         </div>
+        <span
+          aria-hidden="true"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-chrome text-accent group-hover:bg-accent group-hover:text-on-accent"
+        >
+          <ChevronRightIcon size={15} strokeWidth={2} />
+        </span>
       </div>
     </Link>
   )
@@ -75,7 +83,7 @@ function NewTreeCard({ onCreated }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const box =
-    'flex min-h-60 items-center justify-center rounded-xl border border-dashed border-rule'
+    'flex min-h-60 items-center justify-center rounded-2xl border-2 border-dashed border-rule'
 
   async function onSubmit(e) {
     e.preventDefault()
@@ -97,9 +105,12 @@ function NewTreeCard({ onCreated }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`${box} cursor-pointer gap-2 bg-transparent text-sm font-medium text-accent`}
+        className={`${box} cursor-pointer flex-col gap-3 bg-transparent text-sm font-medium text-accent hover:border-accent`}
       >
-        <PlusIcon size={16} /> New tree
+        <span className="flex size-10 items-center justify-center rounded-full bg-accent text-on-accent">
+          <PlusIcon size={18} strokeWidth={2.2} />
+        </span>
+        New tree
       </button>
     )
   }
@@ -142,12 +153,24 @@ export default function TreesPage() {
     setTrees(await getTrees()) // refresh so counts and order come from the server
   }
 
+  const people = trees?.reduce((sum, t) => sum + t.member_count, 0)
+
   return (
     <AppShell>
-      <h1 className="mb-8 font-display text-5xl leading-none font-medium tracking-[-0.01em]">Trees</h1>
+      <PageTitle
+        aside={
+          trees?.length > 0 && (
+            <p className="text-sm text-muted">
+              {trees.length} {trees.length === 1 ? 'tree' : 'trees'} · {people} {people === 1 ? 'person' : 'people'}
+            </p>
+          )
+        }
+      >
+        Trees
+      </PageTitle>
       {error && <p role="alert">{error}</p>}
       {trees && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-x-6 gap-y-8">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-6">
           {trees.map((t) => (
             <TreeCard key={t.id} tree={t} />
           ))}

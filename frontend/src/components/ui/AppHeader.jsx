@@ -30,7 +30,11 @@ export default function AppHeader({ toolbar }) {
           </NavTab>
         )}
       </nav>
-      <div className="flex flex-1 flex-wrap items-center gap-2 sm:ml-2">{toolbar}</div>
+      <div
+        className={`flex flex-1 flex-wrap items-center gap-2 sm:ml-2 ${toolbar ? 'sm:border-l sm:border-rule sm:pl-4' : ''}`}
+      >
+        {toolbar}
+      </div>
       <UserMenu />
       <Link
         to="/settings"
