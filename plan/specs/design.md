@@ -343,3 +343,7 @@ The relationship calculator button floats on the canvas beside the add-person bu
 ### Navigation: Trees and Members (added 2026-12-13)
 
 The landing page nav bar has Trees and Members links; a logged-out visitor who clicks one is sent to the login form. The app header always shows both tabs. Inside a tree, Members opens that tree's list of people; elsewhere it opens `/members`, a list of the user's trees with the number of people in each (from `GET /trees`), and choosing a tree opens its list of people. The list also shows each tree's "Last edited" date (`updated_at`), or a dash if it has none.
+
+### Picking people for the calculator (added 2026-12-13)
+
+While the relationship calculator is open, choosing a person in the tree (or from search) puts them in the first empty field. Filled fields are left alone, and the same person is not put in both.

@@ -352,6 +352,7 @@ export default function TreeView() {
           treeId={treeId}
           people={graphData?.nodes ?? []}
           initialA={selectedId}
+          selectedId={selectedId}
           onHighlight={setHighlightedPath}
           // the Family view shows close relatives only, so it draws no paths
           showsPaths={view !== 'family'}
