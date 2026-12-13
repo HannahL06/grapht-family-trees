@@ -221,7 +221,6 @@ export default function TreeView() {
             details={details}
             selectedId={selectedId}
             onSelect={setSelectedId}
-            path={highlightedPath}
           >
             {memberCard}
           </FamilyView>
@@ -288,6 +287,8 @@ export default function TreeView() {
           people={graphData?.nodes ?? []}
           initialA={selectedId}
           onHighlight={setHighlightedPath}
+          // the Family view shows close relatives only, so it draws no paths
+          showsPaths={view !== 'family'}
           onClose={() => setCalculatorOpen(false)}
         />
       )}

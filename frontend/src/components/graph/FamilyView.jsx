@@ -20,7 +20,7 @@ const Heading = ({ children }) => <h2 className="text-center text-[13px] font-me
  *  - details: the people list, for years
  *  - children: the selected person's card
  */
-export default function FamilyView({ data, details, selectedId, onSelect, path = null, children }) {
+export default function FamilyView({ data, details, selectedId, onSelect, children }) {
   const family = useMemo(() => (data && details ? buildFamily(data, details) : null), [data, details])
   // the people who have been in the middle, the current one last
   const [trail, setTrail] = useState([])
@@ -32,8 +32,6 @@ export default function FamilyView({ data, details, selectedId, onSelect, path =
   const known = family ? trail.filter((id) => family.people.has(id)) : []
   const centreId = known.at(-1) ?? (family ? mostConnected(family) : null)
   const close = useMemo(() => (centreId ? closeFamily(family, centreId) : null), [family, centreId])
-  const pathIds = useMemo(() => new Set(path?.edges.flat() ?? []), [path])
-  const ends = new Set(path?.ends ?? [])
 
   useEffect(() => {
     boxRef.current?.scrollTo(0, 0)
@@ -47,10 +45,6 @@ export default function FamilyView({ data, details, selectedId, onSelect, path =
 
   const card = (id, middle = false) => {
     const p = family.people.get(id)
-    const end = ends.has(id)
-    let look = 'border-rule bg-card hover:bg-hover'
-    if (end) look = 'border-path bg-path'
-    else if (pathIds.has(id)) look = 'border-2 border-path bg-path-soft'
     return (
       <button
         key={id}
@@ -58,12 +52,12 @@ export default function FamilyView({ data, details, selectedId, onSelect, path =
         data-person={id}
         aria-current={middle || undefined}
         onClick={() => onSelect(id)}
-        className={`flex min-h-16 w-36 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-2 text-center shadow-card ${look} ${
-          middle ? 'ring-2 ring-accent' : ''
+        className={`flex min-h-16 w-36 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border bg-card px-2 py-2 text-center shadow-card hover:bg-hover ${
+          middle ? 'border-accent ring-2 ring-accent' : 'border-rule'
         }`}
       >
-        <span className={`text-[13px] leading-4 font-medium ${end ? 'text-on-path' : 'text-ink'}`}>{p.name}</span>
-        <span className={`text-[11px] ${end ? 'text-on-path' : 'text-muted'}`}>{years(p)}</span>
+        <span className="text-[13px] leading-4 font-medium text-ink">{p.name}</span>
+        <span className="text-[11px] text-muted">{years(p)}</span>
       </button>
     )
   }
