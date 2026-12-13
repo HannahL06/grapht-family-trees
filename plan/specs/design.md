@@ -15,7 +15,8 @@ Neo4j has no fixed schema: labels, properties and relationship types exist by co
 - Extra fields (gender, full dates, Hebrew birthday, yahrzeit, places lived) are deferred (Task 6.3)
 
 ### Tree
-- Properties: `id` (UUID), `name`, `owner_id`
+- Properties: `id` (UUID), `name`, `owner_id`, `created_at`, `updated_at` (added 2026-12-13)
+- `created_at` / `updated_at`: UTC, ISO 8601 strings. `updated_at` is set on every change to the tree, its people or their relationships (`touch_tree` in `trees.py`; any new write route must call it). Trees made before this have neither until their next change, which sets `updated_at` only
 - Constraints: `id` unique
 
 ### User
@@ -338,3 +339,7 @@ A fifth view, styled after Topola Viewer's transit map and written here (no new 
 Clicking a marriage line opens the add form for that couple's child; clicking a parent-child line adds a sibling of that child. Both parents start ticked, and unticking one makes a half-sibling (at least one must stay ticked). Works in the Graph, Tree, Drop-down and Timeline views; in the Family view the marriage label adds a child and the line under the parents adds a sibling. Large trees shown as the bubble map may not draw every line. No API change: it posts the person, then one `PARENT_OF` per ticked parent.
 
 The relationship calculator button floats on the canvas beside the add-person button (it is no longer in the top bar).
+
+### Navigation: Trees and Members (added 2026-12-13)
+
+The landing page nav bar has Trees and Members links; a logged-out visitor who clicks one is sent to the login form. The app header always shows both tabs. Inside a tree, Members opens that tree's list of people; elsewhere it opens `/members`, a list of the user's trees with the number of people in each (from `GET /trees`), and choosing a tree opens its list of people. The list also shows each tree's "Last edited" date (`updated_at`), or a dash if it has none.

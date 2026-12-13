@@ -17,13 +17,13 @@ The full task list is in [specs/tasks.md](specs/tasks.md). Hours are estimates (
 
 ## Navigation
 
-- [ ] Usability: homepage nav bar
-  - [ ] Add Trees and Members links; a logged-out visitor who clicks one is taken to the login form
+- [x] Usability: homepage nav bar
+  - [x] Add Trees and Members links; a logged-out visitor who clicks one is taken to the login form
   - [x] Add a Log in link that goes straight to the login form
-- [ ] Usability: Members page always visible
-  - [ ] Show the Members tab in the nav bar on every page, not only after opening a tree
-  - [ ] Clicking it shows a list of trees, laid out like the list of people on the Members page: each tree's name, with the number of people under it
-  - [ ] Decide whether to also show a last edited date, which would need a new field in the database
+- [x] Usability: Members page always visible
+  - [x] Show the Members tab in the nav bar on every page, not only after opening a tree
+  - [x] Clicking it shows a list of trees, laid out like the list of people on the Members page: each tree's name, with the number of people under it
+  - [x] Show a last edited date, with `created_at` and `updated_at` on each tree
 
 ## Look and feel
 

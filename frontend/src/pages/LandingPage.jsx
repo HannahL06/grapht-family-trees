@@ -136,7 +136,14 @@ export default function LandingPage() {
     <div className="flex min-h-screen flex-col bg-page text-ink">
       <header className="flex items-center gap-8 border-b border-rule px-6 py-4 sm:px-10">
         <Logo className="h-12" />
-        <nav aria-label="On this page" className="hidden gap-7 md:flex">
+        <nav aria-label="Main" className="hidden gap-7 md:flex">
+          {/* logged out, these two pages send the visitor to the login form */}
+          <Link to="/trees" className={navLink}>
+            Trees
+          </Link>
+          <Link to="/members" className={navLink}>
+            Members
+          </Link>
           <a href="#features" className={navLink}>
             Features
           </a>

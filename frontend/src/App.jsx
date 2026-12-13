@@ -4,6 +4,7 @@ import ContactPage from './pages/ContactPage'
 import LandingPage from './pages/LandingPage'
 import LoginPage from './pages/LoginPage'
 import MemberPage from './pages/MemberPage'
+import MemberTreesPage from './pages/MemberTreesPage'
 import MembersPage from './pages/MembersPage'
 import RegisterPage from './pages/RegisterPage'
 import SettingsPage from './pages/SettingsPage'
@@ -28,6 +29,7 @@ function App() {
           <Route path="/trees/:id" element={protectedPage(<TreeView />)} />
           <Route path="/trees/:id/members" element={protectedPage(<MembersPage />)} />
           <Route path="/trees/:id/members/:personId" element={protectedPage(<MemberPage />)} />
+          <Route path="/members" element={protectedPage(<MemberTreesPage />)} />
           <Route path="/settings" element={protectedPage(<SettingsPage />)} />
           <Route path="/contact" element={protectedPage(<ContactPage />)} />
           <Route path="/styleguide" element={<Styleguide />} />

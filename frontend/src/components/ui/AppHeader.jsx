@@ -11,7 +11,8 @@ import UserMenu from './UserMenu'
  */
 export default function AppHeader({ toolbar }) {
   const { pathname } = useLocation()
-  // Inside a tree (/trees/:id, /trees/:id/members, ...) a Members tab appears
+  // Inside a tree (/trees/:id, ...) Members goes to that tree's people;
+  // elsewhere it goes to the list of trees
   const treeId = matchPath('/trees/:id/*', pathname)?.params.id
   const onMembers = /\/members(\/|$)/.test(pathname)
 
@@ -24,11 +25,9 @@ export default function AppHeader({ toolbar }) {
         <NavTab to="/trees" active={pathname.startsWith('/trees') && !onMembers}>
           Trees
         </NavTab>
-        {treeId && (
-          <NavTab to={`/trees/${treeId}/members`} active={onMembers}>
-            Members
-          </NavTab>
-        )}
+        <NavTab to={treeId ? `/trees/${treeId}/members` : '/members'} active={onMembers}>
+          Members
+        </NavTab>
       </nav>
       <div
         className={`flex flex-1 flex-wrap items-center gap-2 sm:ml-2 ${toolbar ? 'sm:border-l sm:border-rule sm:pl-4' : ''}`}
