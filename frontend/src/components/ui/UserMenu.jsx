@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ACCOUNT_CHANGED, getMe, isLoggedIn, logout } from '../../api/auth'
 
-/** Header user button: shows the name, opens a small menu with Log out. */
+/** Header user button: shows the name, opens a small menu with Settings and Log out. */
 export default function UserMenu() {
   const navigate = useNavigate()
   const [name, setName] = useState('')
@@ -49,6 +49,14 @@ export default function UserMenu() {
           role="menu"
           className="absolute right-0 z-40 mt-1.5 min-w-36 rounded-xl border border-rule bg-page p-1"
         >
+          <Link
+            to="/settings"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex min-h-[34px] items-center rounded-lg px-3 text-sm text-ink no-underline hover:bg-hover"
+          >
+            Settings
+          </Link>
           <button
             type="button"
             role="menuitem"

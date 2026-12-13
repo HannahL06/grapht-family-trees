@@ -347,3 +347,7 @@ The landing page nav bar has Trees and Members links; a logged-out visitor who c
 ### Picking people for the calculator (added 2026-12-13)
 
 While the relationship calculator is open, choosing a person in the tree (or from search) puts them in the first empty field. Filled fields are left alone, and the same person is not put in both.
+
+### Settings in the user menu (added 2026-12-13)
+
+There is no settings (gear) button in the header any more: clicking your name opens a menu with Settings and Log out.

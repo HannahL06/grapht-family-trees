@@ -1,5 +1,4 @@
 import { Link, matchPath, useLocation } from 'react-router-dom'
-import { GearIcon } from './icons'
 import Logo from './Logo'
 import NavTab from './NavTab'
 import UserMenu from './UserMenu'
@@ -7,7 +6,7 @@ import UserMenu from './UserMenu'
 /**
  * The top bar: logo, Trees / Members tabs, then any page-specific controls
  * (`toolbar`, e.g. the tree page's search and view switch), then the user
- * menu and the settings icon.
+ * menu, which holds Settings.
  */
 export default function AppHeader({ toolbar }) {
   const { pathname } = useLocation()
@@ -35,14 +34,6 @@ export default function AppHeader({ toolbar }) {
         {toolbar}
       </div>
       <UserMenu />
-      <Link
-        to="/settings"
-        aria-label="Settings"
-        title="Settings"
-        className="flex size-9 items-center justify-center rounded-lg border border-rule text-ink hover:bg-hover"
-      >
-        <GearIcon size={17} strokeWidth={1.6} />
-      </Link>
     </header>
   )
 }
