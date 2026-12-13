@@ -448,6 +448,8 @@ export function layoutFold(family, rootId, { open, choice, width, up = new Set()
       const x = middle + block.at
       links.push({
         key: `${parents.key}>`,
+        parentIds: parents.members.map((m) => m.id),
+        childId: unit.members[block.index].id,
         x1: parents.x + parents.dropX,
         y1: parents.y + parents.dropY,
         x2: x,
@@ -533,6 +535,9 @@ export function layoutFold(family, rootId, { open, choice, width, up = new Set()
       if (!only) arrows.push(arrow)
       links.push({
         key: `${unit.key}>${arrow.key}`,
+        // who the line joins (a folded stub has no child to name)
+        parentIds: unit.members.map((m) => m.id),
+        childId: child.stub ? undefined : child.unit.members.find((m) => m.x + PERSON_W / 2 === child.unit.childX).id,
         x1: unit.x + source.x,
         y1: unit.y + source.y,
         // straight down to an only child, otherwise to the child's arrow

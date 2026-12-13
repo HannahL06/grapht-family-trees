@@ -4,7 +4,7 @@ import { errorMessage, getMe, logout, updateMe } from '../api/auth'
 import ChangePasswordDialog from '../components/ChangePasswordDialog'
 import DeleteAccountDialog from '../components/DeleteAccountDialog'
 import EditableSetting from '../components/EditableSetting'
-import { AppShell, Button, PillToggle } from '../components/ui'
+import { AppShell, Button, PageTitle, PillToggle } from '../components/ui'
 import { useTheme } from '../theme'
 
 const sectionTitle = 'mb-1 text-xs font-bold tracking-[0.08em] text-muted uppercase'
@@ -44,9 +44,7 @@ export default function SettingsPage() {
 
   return (
     <AppShell>
-      <h1 className="mb-9 font-display text-5xl leading-none font-medium tracking-[-0.01em]">
-        Settings
-      </h1>
+      <PageTitle>Settings</PageTitle>
 
       <section className="mb-12 max-w-2xl">
         <h2 className={sectionTitle}>Account</h2>

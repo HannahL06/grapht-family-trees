@@ -18,9 +18,9 @@ const dash = (v) => (v === null || v === undefined || v === '' ? '—' : v)
  * The card shown at the right of the tree page for the selected person. It
  * lists every field of the edit form (name, gender, born, died, birthplace,
  * notes, and each marriage); the pencil opens the edit form with these
- * values filled in.
+ * values filled in. The + buttons add a relative of this person.
  */
-export default function MemberCard({ person, relatives, onEdit, onCenter }) {
+export default function MemberCard({ person, relatives, onEdit, onAddRelative, onCenter }) {
   const spouses = [...relatives.spouses].sort(
     (a, b) =>
       Number(a.divorced) - Number(b.divorced) || (a.marriage_year ?? 0) - (b.marriage_year ?? 0),
@@ -40,6 +40,25 @@ export default function MemberCard({ person, relatives, onEdit, onCenter }) {
         >
           <PencilIcon size={15} strokeWidth={1.8} />
         </button>
+      </div>
+
+      <div className="flex shrink-0 gap-1.5 border-b border-rule px-[18px] py-2.5">
+        {['parent', 'spouse', 'child'].map((kind) => {
+          // The backend allows at most two parents per person
+          const full = kind === 'parent' && relatives.parents.length >= 2
+          return (
+            <Button
+              key={kind}
+              variant="soft"
+              className="flex-1 !px-0"
+              disabled={full}
+              title={full ? `${person.name} already has two parents` : `Add a ${kind}`}
+              onClick={() => onAddRelative(kind)}
+            >
+              + {kind[0].toUpperCase() + kind.slice(1)}
+            </Button>
+          )
+        })}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto py-3 pr-[18px] pl-[18px]">

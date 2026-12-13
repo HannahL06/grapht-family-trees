@@ -18,6 +18,7 @@ import MemberCard from '../components/MemberCard'
 import MemberFormDialog from '../components/MemberFormDialog'
 import RelationshipPanel from '../components/RelationshipPanel'
 import FamilyView from '../components/graph/FamilyView'
+import TimelineView from '../components/graph/TimelineView'
 import TreeGraph from '../components/graph/TreeGraph'
 import TreeToolbar from '../components/TreeToolbar'
 import { AppShell, PlusIcon } from '../components/ui'
@@ -32,7 +33,7 @@ export default function TreeView() {
   const [searchParams] = useSearchParams()
   const [tree, setTree] = useState(null)
   const [error, setError] = useState('')
-  const [view, setView] = useState('graph') // 'graph' | 'tree' | 'fold' | 'family'
+  const [view, setView] = useState('graph') // 'graph' | 'tree' | 'fold' | 'family' | 'timeline'
   const [graphData, setGraphData] = useState(null)
   const [details, setDetails] = useState(null) // years, for Drop-down and Family
   const [selectedId, setSelectedId] = useState(() => searchParams.get('selected'))
@@ -75,7 +76,7 @@ export default function TreeView() {
   }, [treeId, version])
 
   const folded = view === 'fold'
-  const needsYears = folded || view === 'family'
+  const needsYears = folded || view === 'family' || view === 'timeline'
   useEffect(() => {
     if (!needsYears) return
     let cancelled = false
@@ -122,34 +123,45 @@ export default function TreeView() {
     setDialog(null)
   }
 
-  async function submitAdd(values) {
-    const person = await createPerson(treeId, values.person)
-    setSelectedId(person.id)
-    setVersion((v) => v + 1)
-  }
-
   async function submitEdit(values) {
     await saveMemberEdit(treeId, selectedId, loaded.relatives.spouses, values)
     setVersion((v) => v + 1)
   }
 
-  async function submitRelative(kind, values) {
+  // Creates the person and, if `link` ({personId, kind}) is given, makes them
+  // that person's parent, spouse or child. Resolves to the new person's id.
+  async function createAndLink(values, link) {
     if (!createdRef.current) {
       createdRef.current = (await createPerson(treeId, values.person)).id
+      setVersion((v) => v + 1)
     }
     const newId = createdRef.current
-    try {
-      if (kind === 'parent') await createRelationship(treeId, newId, selectedId, 'PARENT_OF')
-      else if (kind === 'child') await createRelationship(treeId, selectedId, newId, 'PARENT_OF')
-      else await createRelationship(treeId, selectedId, newId, 'MARRIED_TO', values.marriage)
-    } catch {
-      const msg = `${values.person.name} was added, but linking them as ${RELATIVE_LABEL[kind]} failed. Press the button again to retry the link.`
-      const err = new Error(msg)
-      err.userMessage = msg
-      throw err
+    if (link) {
+      const { personId, kind } = link
+      try {
+        if (kind === 'parent') await createRelationship(treeId, newId, personId, 'PARENT_OF')
+        else if (kind === 'child') await createRelationship(treeId, personId, newId, 'PARENT_OF')
+        else await createRelationship(treeId, personId, newId, 'MARRIED_TO', values.marriage)
+      } catch {
+        const msg = `${values.person.name} was added, but linking them as ${RELATIVE_LABEL[kind]} failed. Press the button again to retry the link.`
+        const err = new Error(msg)
+        err.userMessage = msg
+        throw err
+      }
     }
     createdRef.current = null
     setVersion((v) => v + 1)
+    return newId
+  }
+
+  // The + button: add someone, optionally linked to a person picked in the form
+  async function submitAdd(values) {
+    setSelectedId(await createAndLink(values, values.link))
+  }
+
+  // The card's buttons: add a relative of the selected person
+  async function submitRelative(kind, values) {
+    await createAndLink(values, { personId: selectedId, kind })
   }
 
   async function confirmDelete() {
@@ -190,6 +202,7 @@ export default function TreeView() {
       person={loaded.person}
       relatives={loaded.relatives}
       onEdit={() => setDialog({ type: 'edit' })}
+      onAddRelative={(kind) => setDialog({ type: 'relative', kind })}
       onCenter={
         focus.window && focus.window.focus.id !== loaded.person.id
           ? () => focus.focusOn(loaded.person.id)
@@ -202,9 +215,18 @@ export default function TreeView() {
     <AppShell fill toolbar={toolbar}>
       {/* Clicking a person selects them and pops their card up beside them;
           clicking empty canvas clears the selection (handled in TreeGraph). */}
-      <main className="relative min-h-[300px] min-w-0 flex-[999_1_560px] overflow-hidden bg-canvas">
+      <main className="relative min-h-[300px] min-w-0 flex-[999_1_560px] overflow-hidden bg-canvas bg-dots">
         {view === 'family' ? (
           <FamilyView
+            data={graphData}
+            details={details}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+          >
+            {memberCard}
+          </FamilyView>
+        ) : view === 'timeline' ? (
+          <TimelineView
             data={graphData}
             details={details}
             selectedId={selectedId}
@@ -212,7 +234,7 @@ export default function TreeView() {
             path={highlightedPath}
           >
             {memberCard}
-          </FamilyView>
+          </TimelineView>
         ) : folded ? (
           <FoldTree
             data={graphData}
@@ -276,6 +298,8 @@ export default function TreeView() {
           people={graphData?.nodes ?? []}
           initialA={selectedId}
           onHighlight={setHighlightedPath}
+          // the Family view shows close relatives only, so it draws no paths
+          showsPaths={view !== 'family'}
           onClose={() => setCalculatorOpen(false)}
         />
       )}
@@ -284,6 +308,8 @@ export default function TreeView() {
         <MemberFormDialog
           title="Add member"
           submitLabel="Add"
+          people={graphData?.nodes ?? []}
+          edges={graphData?.edges ?? []}
           onSubmit={submitAdd}
           onClose={closeDialog}
         />

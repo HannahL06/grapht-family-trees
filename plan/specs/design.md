@@ -231,6 +231,12 @@ If it gets unwieldy in Phase 4, add Zustand (lightweight).
 | `married` | #5C749E | #5A76A8 | marriage lines |
 | `card` | #FFFFFF | #142033 | member card, menus |
 | `off` | #8591A3 | #5D6B82 | disabled |
+| `path` | #C2410C | #FB923C | a highlighted relationship path |
+| `path-soft` | #FFF4EC | #3A2619 | people along the path |
+| `on-path` | #FFFFFF | #0B1220 | text on `path` |
+| `dot` | #C5DAEC | #1F2D45 | dot grid behind trees and pictures |
+
+**Shared style (2026-12-13):** pages open with a ruled heading under a short accent bar (`PageTitle`, `AccentRule`); cards, dialogs and primary buttons carry `shadow-card`; tree canvases and the landing picture use the `bg-dots` grid.
 
 ### Type
 - **Fraunces 600:** logo (22px), page titles (36px), member name (56px).
@@ -269,10 +275,10 @@ Chosen over plain CSS because many more screens are coming and the goal is the l
 
 ### Relationship paths panel (Task 4.3, decided 2026-12-09)
 Opened by the relationship-calculator button in the top bar. A 288px column (`w-72`) to the right of the graph, on the `page` background: the cards float on it with no panel behind them, and nothing overlaps the graph, which gets narrower while the column is open. A header card holds two person pickers (type-ahead over the people already loaded for the graph, the first prefilled with the selected person) and a status line ("4 paths. Labels say what Mia is to Uma."); a close button (30px, like the member card's pencil) is on its right. Below it is one flat card per path; only that list scrolls, so the graph stays where it is.
-- **Path card:** `rounded-xl border border-rule bg-card`, no shadow. A row with the label (`font-display` 17px medium: "Aunt", "1st cousin once removed") and a 13px muted caption on the right ("through Cora", "direct line", plus ", N ways" when there is more than one route). Under it a row of dots joined by a line: the first person on the left, the second on the right, the common ancestor as the larger `accent` dot, the others `node-b`, lines `edge`. A side longer than three generations shows its first and last dot with a dotted stretch between, so every card stays the same height.
+- **Path card (restyled 2026-12-13):** `rounded-2xl border border-rule bg-card shadow-card`. A short rule, then the label (`font-display` 24px: "Aunt", "1st cousin once removed"), a 13px muted caption under it ("through Cora", "direct line", plus ", N ways" when there is more than one route), and below a divider a row of dots joined by a line: the first person on the left, the second on the right, the common ancestor as the larger dot, the others `node-b` (all `path` on the selected card), lines `edge`. A side longer than three generations shows its first and last dot with a dotted stretch between, so every card stays the same height.
 - **Couples:** two shared ancestors who are married to each other (any `MARRIED_TO`, divorced or not) and sit at the same distances are one card: the caption reads "through Miriam and Harold Weiss" (shared last name said once, long captions cut with an ellipsis and the full text as a tooltip), the route count is the larger of the two (not the sum), and both get the ink outline in the graph. Ancestors not recorded as married stay as separate cards. The API does this merge (`kinship.merge_couples`, one extra query), and `ancestors` has one entry, or two for a couple.
-- **Selected card:** `border-accent` plus a 1px `ring-accent` (so the content doesn't shift). The closest relationship is selected when results arrive; clicking the selected card clears it.
-- **In the graph:** the selected path's edges are drawn 4px in `accent` (ordinary edges are 1.4px), the common ancestor gets an `ink` outline and a slightly larger circle, and every other person and link is faded to 35%. Nothing is dimmed while no card is selected. Everything is drawn from tokens, in both themes.
+- **Selected card:** `border-path` plus a 1px `ring-path`, and its rule and dots turn `path`. The closest relationship is selected when results arrive; clicking the selected card clears it.
+- **In the tree views:** the selected path is drawn 4px in `path`, the two people asked about are filled with it, and everyone along the way gets a `path` outline. The Family view shows close relatives only, so it draws no paths; while it is open the panel says "Switch to another view to see relationship paths." and marks no card. In the graph views the common ancestor also gets an `ink` outline and a slightly larger circle, and every other person and link is faded to 35%. In the Drop-down view the path's lines keep their usual shape, sit on a halo above the others, and the other parent-child lines are faded. Nothing is dimmed while no card is selected.
 - **Wording** (the frontend's own): "Pick two people.", "Pick two different people.", "Looking…", "No common ancestor found."
 
 ### Large trees (decided 2026-12-10)
@@ -293,6 +299,15 @@ A third view beside Graph and Tree, for reading a family a branch at a time. It 
 - **Zoom (added 2026-12-11):** 25% to 200%, by trackpad pinch or Ctrl+scroll (toward the pointer) or the −/+ buttons at the bottom right (about the middle); the percentage resets to 100%. Zooming does not change how many children a row starts with. No two-finger pinch on touch screens yet.
 - **Start from:** a menu of founding couples, biggest family first. Search unfolds down to the person, switching the starting couple if needed.
 - **Nobody is drawn twice.** Someone reached a second way (cousins who married, or parents already on screen) keeps the box they got first, and a curved line joins them to it; the curves turn `accent` when one of their people is selected. A highlighted relationship path colors the names that are on screen but does not unfold them.
+
+### Timeline view (added 2026-12-13)
+A fifth view, styled after Topola Viewer's transit map and written here (no new library): `graph/timeline.js` (layout), `components/graph/TimelineView.jsx` (drawing), `hooks/usePanZoom.js`.
+- **Layout:** columns of roughly 25 birth years, oldest on the left, each headed by an estimate of when its people were born, by decade ("1950s – 1960s"). A child is always right of their parents, whatever the years say, and someone with no birth year goes one column right of theirs. Empty stretches are skipped. The tree starts from the couple chosen in "Start from" (the same roots as the Drop-down view). Spouses are stacked; nobody is drawn twice.
+- **Lines:** each marriage, or single parent, has its own color (`route-1` to `route-6`; orange stays reserved for relationship paths). The parents' lines meet at a point showing the marriage year, then go to each child.
+- **Opening:** only the branches that fit the screen (shrunk to no less than 80%) start open, a generation at a time from the chosen couple; the rest fold into "+n more" cards, and clicking one opens up to 8. "Show all" opens everything and "Fit to screen" goes back.
+- **Slicing:** the "n children" button under a couple lists their children with checkboxes, All and None, at the top right where a person's card appears. Unticked children and everyone under them fold into the "+n more" card. Choices last while the view is open.
+- **Highlighting:** a relationship path is drawn in `path` and the other lines fade. A hidden person on a path, or one picked in search, is shown while it lasts.
+- **Not in this view:** ancestors of people who married in (choose their family in "Start from"), and links between two people who are each already drawn (cousins who married).
 
 ### Open items
 - Login, register, empty states, modals (new tree, delete confirmation), collapse/expand controls and sharing screens are not mocked yet.

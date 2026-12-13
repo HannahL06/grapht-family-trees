@@ -41,31 +41,48 @@ const Chevron = ({ up, size = 11 }) => (
   </svg>
 )
 
+/** A link's line: down, across and down, with the hook from under a child's arrow to the child. */
+const linkPath = (l) =>
+  `M${l.x1} ${l.y1}V${l.midY}H${l.x2}V${l.y2}` +
+  (l.childX === undefined ? '' : `M${l.x2} ${l.hookY}H${l.childX}V${l.childY}`)
+
+/** A line of the highlighted relationship path, on a halo that lifts it off the others. */
+const PathLine = ({ d }) => (
+  <>
+    <path d={d} fill="none" strokeWidth="10" className="stroke-page" />
+    <path d={d} fill="none" strokeWidth="4" className="stroke-path" />
+  </>
+)
+
 /** A person and their spouses, one box each, and the arrow that drops their children down. */
-function FamilyUnit({ unit, selectedId, onPick, onToggle, pathIds }) {
+function FamilyUnit({ unit, selectedId, onPick, onToggle, pathIds, ends }) {
   return (
     <div data-key={unit.key} className="absolute" style={{ left: unit.x, top: unit.y, width: unit.w, height: unit.h }}>
-      {unit.members.map((p) => (
-        <button
-          key={p.id}
-          type="button"
-          data-person={p.id}
-          title={p.name}
-          aria-pressed={p.id === selectedId}
-          onClick={() => onPick(p.id)}
-          className={`absolute top-0 flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border bg-card px-2 text-center hover:bg-hover ${
-            p.id === selectedId
-              ? 'border-ink ring-[1.5px] ring-ink'
-              : pathIds.has(p.id)
-                ? 'border-accent ring-1 ring-accent'
-                : 'border-rule'
-          }`}
-          style={{ left: p.x, width: PERSON_W, height: PERSON_H }}
-        >
-          <span className="line-clamp-3 text-xs leading-[15px] font-medium text-ink">{p.name}</span>
-          <span className="text-[11px] leading-[13px] text-muted">{years(p)}</span>
-        </button>
-      ))}
+      {unit.members.map((p) => {
+        const end = ends.has(p.id)
+        let look = 'border-rule bg-card hover:bg-hover'
+        if (end) look = 'border-path bg-path'
+        else if (pathIds.has(p.id)) look = 'border-2 border-path bg-path-soft'
+        return (
+          <button
+            key={p.id}
+            type="button"
+            data-person={p.id}
+            title={p.name}
+            aria-pressed={p.id === selectedId}
+            onClick={() => onPick(p.id)}
+            className={`absolute top-0 flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border px-2 text-center shadow-card ${look} ${
+              p.id === selectedId ? 'ring-[2.5px] ring-ink' : ''
+            }`}
+            style={{ left: p.x, width: PERSON_W, height: PERSON_H }}
+          >
+            <span className={`line-clamp-3 text-xs leading-[15px] font-medium ${end ? 'text-on-path' : 'text-ink'}`}>
+              {p.name}
+            </span>
+            <span className={`text-[11px] leading-[13px] ${end ? 'text-on-path' : 'text-muted'}`}>{years(p)}</span>
+          </button>
+        )
+      })}
       {unit.childCount > 0 && (
         <button
           type="button"
@@ -118,6 +135,9 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
     [family, rootId, openKeys, choice, width, up],
   )
   const pathIds = useMemo(() => new Set(path?.edges.flat() ?? []), [path])
+  const ends = useMemo(() => new Set(path?.ends ?? []), [path])
+  const pathEdges = useMemo(() => new Set((path?.edges ?? []).map(([p, c]) => `${p}>${c}`)), [path])
+  const onPath = (parentIds, childId) => parentIds.some((id) => pathEdges.has(`${id}>${childId}`))
 
   const centred = (unit) => ({ x: width / 2 - unit.x - unit.w / 2, y: TOP, k: 1 })
   const view = pan ?? (layout ? centred(layout.units[0]) : { x: 0, y: TOP, k: 1 })
@@ -316,12 +336,10 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
             {layout.links.map((l) => (
               <path
                 key={l.key}
-                d={
-                  `M${l.x1} ${l.y1}V${l.midY}H${l.x2}V${l.y2}` +
-                  (l.childX === undefined ? '' : `M${l.x2} ${l.hookY}H${l.childX}V${l.childY}`)
-                }
+                d={linkPath(l)}
                 fill="none"
                 strokeWidth="1.5"
+                opacity={path ? 0.55 : 1}
                 className="stroke-edge"
               />
             ))}
@@ -339,6 +357,17 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
                 />
               )
             })}
+            {/* the path goes on top, so no other line cuts across it */}
+            {layout.links
+              .filter((l) => onPath(l.parentIds, l.childId))
+              .map((l) => (
+                <PathLine key={l.key} d={linkPath(l)} />
+              ))}
+            {layout.crosses
+              .filter((c) => c.kind === 'parent' && onPath(c.people.slice(0, -1), c.people.at(-1)))
+              .map((c) => (
+                <PathLine key={c.key} d={c.d} />
+              ))}
             {layout.marriages.map((m) => (
               <g key={m.key} opacity={m.divorced ? 0.65 : 1}>
                 <path d={`M${m.x1} ${m.y}H${m.x2}`} fill="none" strokeWidth="1.5" className="stroke-married" />
@@ -361,6 +390,7 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
               onPick={pick}
               onToggle={toggle}
               pathIds={pathIds}
+              ends={ends}
             />
           ))}
           {layout.arrows.map((a) => (

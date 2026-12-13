@@ -3,7 +3,7 @@ const base =
 
 const variants = {
   // The one primary action on a screen: the blue pill
-  accent: 'min-h-9 px-[18px] rounded-full bg-accent text-on-accent hover:opacity-90',
+  accent: 'min-h-9 px-[18px] rounded-full bg-accent text-on-accent shadow-card hover:opacity-90',
   // Secondary: a hairline-outlined button
   soft: 'min-h-9 px-3.5 rounded-lg border border-rule bg-transparent text-ink hover:bg-hover',
   // Icon-only action that sits in a row (edit, delete...)

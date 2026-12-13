@@ -10,9 +10,10 @@ import { CloseIcon } from './ui'
  * (pick two people) and one flat card per relationship path. Only the list
  * scrolls, so the tree stays where it is. The picked path is passed up with
  * onHighlight so the tree can colour its edges; nothing is highlighted
- * until a card is picked.
+ * until a card is picked. `showsPaths` is false in a view that can't draw one;
+ * the panel then says so and marks no card.
  */
-export default function RelationshipPanel({ treeId, people, initialA, onHighlight, onClose }) {
+export default function RelationshipPanel({ treeId, people, initialA, showsPaths = true, onHighlight, onClose }) {
   const [a, setA] = useState(initialA ?? null)
   const [b, setB] = useState(null)
   const [result, setResult] = useState(null) // { a, b, paths } for the people it was fetched for
@@ -42,9 +43,10 @@ export default function RelationshipPanel({ treeId, people, initialA, onHighligh
   const error = failure && failure.a === a && failure.b === b ? failure.message : ''
   const shown = picked !== null && paths[picked] ? paths[picked] : null
 
+  // `ends` are the two people asked about, so the tree can fill their boxes
   useEffect(() => {
-    onHighlight(shown)
-  }, [shown, onHighlight])
+    onHighlight(shown && { ...shown, ends: [current.a, current.b] })
+  }, [shown, current, onHighlight])
   useEffect(() => () => onHighlight(null), [onHighlight])
 
   const nameOf = (id) => people.find((p) => p.id === id)?.name ?? ''
@@ -59,14 +61,17 @@ export default function RelationshipPanel({ treeId, people, initialA, onHighligh
   }
 
   return (
-    <aside className="flex min-h-0 w-72 shrink-0 flex-col gap-2 bg-page p-3">
-      <div className="flex shrink-0 items-start gap-1.5 rounded-xl border border-rule bg-card py-2.5 pr-2 pl-3.5">
+    <aside className="flex min-h-0 w-72 shrink-0 flex-col gap-2 border-l border-rule bg-page p-3">
+      <div className="flex shrink-0 items-start gap-1.5 rounded-xl border border-rule bg-card py-2.5 pr-2 pl-3.5 shadow-card">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <PersonPicker label="First person" people={people} value={a} onChange={setA} />
           <PersonPicker label="Second person" people={people} value={b} onChange={setB} />
           <p role="status" className="text-[13px] text-muted">
             {status}
           </p>
+          {!showsPaths && (
+            <p className="text-[13px] font-medium text-ink">Switch to another view to see relationship paths.</p>
+          )}
         </div>
         <button
           type="button"
@@ -83,7 +88,7 @@ export default function RelationshipPanel({ treeId, people, initialA, onHighligh
           <PathCard
             key={`${path.ancestors.map((a) => a.id).join('+')}-${path.depth_a}-${path.depth_b}`}
             path={path}
-            selected={i === picked}
+            selected={showsPaths && i === picked}
             onClick={() => setPicked(i === picked ? null : i)}
           />
         ))}
