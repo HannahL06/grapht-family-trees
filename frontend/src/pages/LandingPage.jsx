@@ -1,14 +1,7 @@
 import { Link } from 'react-router-dom'
 import { isLoggedIn } from '../api/auth'
-import {
-  ChevronRightIcon,
-  Logo,
-  PencilIcon,
-  PlusIcon,
-  RelationshipIcon,
-  SearchIcon,
-  SunIcon,
-} from '../components/ui'
+import { Logo, PencilIcon, PlusIcon, SearchIcon } from '../components/ui'
+import { useTheme } from '../theme'
 
 // The illustration: a small family graph, drawn once. Only design tokens are
 // used (fill-node-a, stroke-edge, ...), so dark mode needs no extra code.
@@ -71,6 +64,30 @@ function FamilyGraphIllustration() {
   )
 }
 
+// The large sections with a screenshot. The pictures are in public/landing/,
+// one per theme (`<image>-light.jpg`, `<image>-dark.jpg`), taken of an
+// invented family.
+const SHOWCASE = [
+  {
+    image: 'relationship',
+    title: 'Find how you’re related',
+    text: 'Pick two people and Grapht shows each way they are related through shared ancestors, not just the closest one, with the path highlighted on the tree.',
+    alt: 'The relationship calculator: two people who are both first and second cousins, with one path highlighted on their family tree',
+  },
+  {
+    image: 'graph',
+    title: 'Made for real families',
+    text: 'Remarriages, half-siblings and marriages between cousins stay connected. The graph keeps everyone in one picture, however the lines cross.',
+    alt: 'A family drawn as a graph of connected circles, one for each person',
+  },
+  {
+    image: 'family',
+    title: 'See it your way',
+    text: 'Switch between the Graph, Tree, Drop-down and Family views. The Family view puts one person in the middle, with their parents, marriages, children and siblings around them.',
+    alt: 'The Family view: one person with their parents, two marriages and the children of each',
+  },
+]
+
 const FEATURES = [
   {
     icon: PencilIcon,
@@ -78,79 +95,65 @@ const FEATURES = [
     text: 'Add people with their birth and death years, birthplace and notes, then link them as parents, spouses and children.',
   },
   {
-    icon: RelationshipIcon,
-    title: 'Two ways to see it',
-    text: 'Explore the whole family as a graph, or switch to the traditional family-tree layout, generation by generation.',
-  },
-  {
     icon: SearchIcon,
     title: 'Find anyone fast',
-    text: 'Search by name from the tree, or browse everyone in a clear list with birth years, birthplaces and marriages.',
-  },
-  {
-    icon: ChevronRightIcon,
-    title: 'A page for every person',
-    text: 'Open any member to see their details and their family: parents, spouses with marriage notes, and children.',
+    text: 'Search by name from the tree, or browse everyone in a list with birth years, birthplaces and marriages.',
   },
   {
     icon: PlusIcon,
     title: 'Several trees, one account',
     text: 'Keep a separate tree for each side of the family and open any of them from your Trees page.',
   },
-  {
-    icon: SunIcon,
-    title: 'Light and dark',
-    text: 'Pick a light or dark theme in Settings. Grapht remembers your choice on this device.',
-  },
 ]
 
 const STEPS = [
   {
     title: 'Add the people you know',
-    text: 'Start with yourself or a grandparent. Add a name and whatever else you remember; every field is optional.',
+    text: 'Start with yourself or a grandparent. Only a name is needed; fill in the rest when you learn it.',
   },
   {
-    title: 'Link the relationships',
-    text: 'Add a parent, a spouse or a child straight from a person, and record marriage and divorce years.',
+    title: 'Grow from any person',
+    text: 'Add a parent, a spouse or a child straight from a person’s card, and record marriage and divorce years.',
   },
   {
     title: 'Explore the whole tree',
-    text: 'Drag and zoom around the graph, click anyone for their card, and open their page for the full story.',
-  },
-]
-
-const FAQ = [
-  {
-    q: 'Can I have more than one tree?',
-    a: 'Yes. Each tree is separate, and you can open any of them from your Trees page.',
-  },
-  {
-    q: 'Can I see a traditional family tree?',
-    a: 'Yes. Use the Graph / Tree switch on the tree page to move between the network view and the generations layout.',
-  },
-  {
-    q: 'What if someone married more than once?',
-    a: 'A person can have several spouses. Each marriage keeps its own marriage year and, if it applies, a divorce year.',
-  },
-  {
-    q: 'Can I work out how two people are related?',
-    a: 'A relationship calculator is on its way. It appears in the tree toolbar and is marked as coming soon.',
+    text: 'Move around the tree, click anyone for their details, and see how any two people are related.',
   },
 ]
 
 const sectionTitle = 'font-hero text-4xl leading-[1.1] font-medium tracking-[-0.01em]'
 
 export default function LandingPage() {
+  const { theme } = useTheme()
   // Logged-in visitors skip registration
-  const start = isLoggedIn() ? '/trees' : '/register'
+  const loggedIn = isLoggedIn()
+  const start = loggedIn ? '/trees' : '/register'
+  const navLink = 'text-[15px] font-medium text-ink no-underline hover:text-accent'
   const cta =
     'inline-flex min-h-11 items-center rounded-full bg-accent px-[26px] text-[15px] font-medium text-on-accent no-underline shadow-card hover:opacity-90'
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink">
-      {/* Just the logo: no links and no controls on the landing page's top bar */}
-      <header className="px-10 py-5">
+      <header className="flex items-center gap-8 border-b border-rule px-6 py-4 sm:px-10">
         <Logo className="h-12" />
+        <nav aria-label="On this page" className="hidden gap-7 md:flex">
+          <a href="#features" className={navLink}>
+            Features
+          </a>
+          <a href="#how-it-works" className={navLink}>
+            How it works
+          </a>
+        </nav>
+        <div className="ml-auto flex items-center gap-5">
+          {!loggedIn && (
+            <Link to="/login" className={navLink}>
+              Log in
+            </Link>
+          )}
+          <Link to={start} className={cta}>
+            {loggedIn ? 'Your trees' : 'Get started'}
+          </Link>
+        </div>
       </header>
 
       <main className="flex flex-1 flex-col">
@@ -177,12 +180,37 @@ export default function LandingPage() {
           <FamilyGraphIllustration />
         </section>
 
-        <section className="mx-auto w-full max-w-[1120px] px-8 pt-24">
+        <section id="features" className="mx-auto w-full max-w-[1120px] px-8 pt-24">
           <h2 className={`${sectionTitle} mb-3`}>Everything you need to map your family</h2>
-          <p className="mb-12 max-w-xl text-base leading-relaxed text-muted">
+          <p className="max-w-xl text-base leading-relaxed text-muted">
             A calm place to keep the people, places and dates of your family together.
           </p>
-          <div className="grid gap-x-10 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+          {SHOWCASE.map(({ image, title, text, alt }, i) => (
+            <div
+              key={image}
+              className={`mt-20 grid items-center gap-x-14 gap-y-6 ${
+                i % 2 ? 'lg:grid-cols-[2fr_1fr]' : 'lg:grid-cols-[1fr_2fr]'
+              }`}
+            >
+              {/* the picture changes side on every other row */}
+              <div className={i % 2 ? 'lg:order-2' : ''}>
+                <span aria-hidden="true" className="mb-4 block h-[3px] w-9 bg-accent" />
+                <h3 className="mb-3 font-display text-3xl leading-[1.15] font-medium">{title}</h3>
+                <p className="text-base leading-relaxed text-muted">{text}</p>
+              </div>
+              <img
+                src={`/landing/${image}-${theme}.jpg`}
+                alt={alt}
+                width="2200"
+                height="1310"
+                loading="lazy"
+                className={`h-auto w-full rounded-2xl border border-rule shadow-card ${
+                  i % 2 ? 'lg:order-1' : ''
+                }`}
+              />
+            </div>
+          ))}
+          <div className="mt-24 grid gap-x-10 gap-y-12 sm:grid-cols-3">
             {FEATURES.map(({ icon: Icon, title, text }) => (
               <div key={title} className="border-t border-rule pt-5">
                 <Icon size={22} strokeWidth={1.7} className="text-accent" />
@@ -193,7 +221,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section className="mx-auto w-full max-w-[1120px] px-8 pt-28">
+        <section id="how-it-works" className="mx-auto w-full max-w-[1120px] px-8 pt-28">
           <h2 className={`${sectionTitle} mb-12`}>How it works</h2>
           <ol className="grid gap-x-10 gap-y-10 md:grid-cols-3">
             {STEPS.map((s, i) => (
@@ -204,36 +232,6 @@ export default function LandingPage() {
               </li>
             ))}
           </ol>
-        </section>
-
-        <section className="mx-auto w-full max-w-[1120px] px-8 pt-28">
-          <div className="grid gap-x-16 gap-y-6 border-t border-rule pt-10 md:grid-cols-[1fr_2fr]">
-            <h2 className={sectionTitle}>Who we are</h2>
-            <div className="max-w-2xl text-base leading-relaxed text-muted">
-              <p className="mb-4">
-                We are a small team of designers and engineers who think a family&apos;s story
-                deserves better than a shoebox of papers or a spreadsheet nobody can follow.
-              </p>
-              <p>
-                Grapht began as a simple idea: show the people in a family the way they really
-                connect, as a web rather than a list, and keep every detail one click away. We build
-                it carefully, keep it quiet and easy to use, and add features only when they help you
-                understand your family better.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section className="mx-auto w-full max-w-[1120px] px-8 pt-28">
-          <h2 className={`${sectionTitle} mb-10`}>Questions</h2>
-          <dl className="grid gap-x-16 gap-y-8 md:grid-cols-2">
-            {FAQ.map((f) => (
-              <div key={f.q} className="border-t border-rule pt-5">
-                <dt className="mb-2 text-base font-bold">{f.q}</dt>
-                <dd className="text-sm leading-relaxed text-muted">{f.a}</dd>
-              </div>
-            ))}
-          </dl>
         </section>
 
         <section className="mx-auto w-full max-w-[1120px] px-8 py-28">
