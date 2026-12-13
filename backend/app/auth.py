@@ -1,3 +1,6 @@
+import math
+import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Annotated
@@ -79,11 +82,48 @@ class AccessTokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
+# After this many wrong passwords for one email, that email has to wait.
+MAX_LOGIN_ATTEMPTS = 3
+LOGIN_WAIT_SECONDS = 3 * 60
+
+# email -> (attempts, time of the last one). Kept in memory, so a restart
+# clears it and each server process counts on its own; we run just one.
+_login_attempts: dict[str, tuple[int, float]] = {}
+_login_lock = threading.Lock()
+
+
+def _count_login_attempt(email: str) -> None:
+    """Count an attempt before the password is checked, so guesses sent at
+    the same moment can't all slip through. Raises 429 once the limit is
+    used up. A successful login clears the count."""
+    with _login_lock:
+        now = time.monotonic()
+        # Forget old counts, which also keeps the dictionary small.
+        for key, (_, last) in list(_login_attempts.items()):
+            if now - last >= LOGIN_WAIT_SECONDS:
+                del _login_attempts[key]
+
+        attempts, last = _login_attempts.get(email, (0, now))
+        if attempts >= MAX_LOGIN_ATTEMPTS:
+            wait = math.ceil(LOGIN_WAIT_SECONDS - (now - last))
+            minutes = math.ceil(wait / 60)
+            raise HTTPException(
+                status_code=429,
+                detail=f"Too many wrong attempts. Try again in {minutes} "
+                f"minute{'s' if minutes > 1 else ''}.",
+                headers={"Retry-After": str(wait)},
+            )
+        _login_attempts[email] = (attempts + 1, now)
+
+
 @router.post("/auth/login", response_model=TokenResponse)
 def login(body: LoginRequest):
+    email = body.email.lower()
+    # Counted whether or not the account exists, so the limit reveals nothing.
+    _count_login_attempt(email)
     rows = read_query(
         "MATCH (u:User {email: $email}) RETURN u.id AS id, u.password_hash AS password_hash",
-        {"email": body.email.lower()},
+        {"email": email},
     )
     # Same generic error whether the email doesn't exist or the password is
     # wrong — telling them apart would let an attacker discover which
@@ -94,6 +134,8 @@ def login(body: LoginRequest):
     user = rows[0]
     if not verify_password(body.password, user["password_hash"]):
         raise invalid
+    with _login_lock:
+        _login_attempts.pop(email, None)
 
     return {
         "access_token": create_access_token(user["id"]),

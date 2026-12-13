@@ -32,7 +32,7 @@ The full task list is in [specs/tasks.md](specs/tasks.md). Hours are estimates (
 
 ## After the demo
 
-- [ ] Rate limiting on login and register (3.8)
+- [ ] Rate limiting on register, and by IP address (3.8; login is limited per email)
 - [ ] Add many people from a pasted list of names
 - [ ] Full view cleanup and consistency pass (4.6)
 - [ ] Custom fields and templates (6.3–6.5)
