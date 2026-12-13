@@ -105,3 +105,58 @@ def test_refresh_issues_new_access_token(client, logged_in_user):
     r = client.post("/api/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
     assert r.status_code == 200
     assert "access_token" in r.json()
+
+
+def _new_account(client, register_user):
+    """A throwaway user (never the shared ones) with a tree, a person and a
+    contact message. Returns their auth headers, user id and tree id."""
+    email = f"delete-{uuid.uuid4()}@example.com"
+    user_id = register_user(email=email).json()["id"]
+    token = client.post(
+        "/api/auth/login", json={"email": email, "password": "correct-horse-battery-staple"}
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    tree_id = client.post("/api/trees", json={"name": "Mine"}, headers=headers).json()["id"]
+    client.post(f"/api/trees/{tree_id}/people", json={"name": "Ada"}, headers=headers)
+    client.post("/api/contact", json={"message": "Hello"}, headers=headers)
+    return headers, user_id, tree_id, email
+
+
+def _left(user_id, tree_id):
+    return run_query(
+        "RETURN COUNT { (:User {id: $user_id}) } AS users, "
+        "COUNT { (:Tree {id: $tree_id}) } AS trees, "
+        "COUNT { (:Person {tree_id: $tree_id}) } AS people, "
+        "COUNT { (:User {id: $user_id})-[:SENT]->(:ContactMessage) } AS messages",
+        {"user_id": user_id, "tree_id": tree_id},
+    )[0]
+
+
+def test_delete_account_removes_only_that_users_data(client, register_user):
+    headers, user_id, tree_id, email = _new_account(client, register_user)
+    _other_headers, other_id, other_tree, _ = _new_account(client, register_user)
+    messages = "MATCH (m:ContactMessage) RETURN count(m) AS n"
+    before = run_query(messages)[0]["n"]
+
+    # Capitals and stray spaces in the typed email don't matter.
+    body = {"email": f" {email.upper()} ", "password": "correct-horse-battery-staple"}
+    r = client.request("DELETE", "/api/me", json=body, headers=headers)
+
+    assert r.status_code == 204
+    assert _left(user_id, tree_id) == {"users": 0, "trees": 0, "people": 0, "messages": 0}
+    assert run_query(messages)[0]["n"] == before - 1
+    assert _left(other_id, other_tree) == {"users": 1, "trees": 1, "people": 1, "messages": 1}
+    assert client.get("/api/me", headers=headers).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "wrong", [{"password": "wrong"}, {"email": "someone-else@example.com"}]
+)
+def test_delete_account_wrong_details_delete_nothing(client, register_user, wrong):
+    headers, user_id, tree_id, email = _new_account(client, register_user)
+    body = {"email": email, "password": "correct-horse-battery-staple", **wrong}
+
+    r = client.request("DELETE", "/api/me", json=body, headers=headers)
+
+    assert r.status_code == 400
+    assert _left(user_id, tree_id) == {"users": 1, "trees": 1, "people": 1, "messages": 1}

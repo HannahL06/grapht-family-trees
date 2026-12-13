@@ -18,6 +18,12 @@ export async function getMe() {
   return data
 }
 
+/** Permanently deletes the account and all its data, then logs out. */
+export async function deleteAccount(email, password) {
+  await client.delete('/me', { data: { email, password } })
+  logout()
+}
+
 export function isLoggedIn() {
   return Boolean(localStorage.getItem('access_token'))
 }

@@ -17,13 +17,14 @@ The full task list is in [specs/tasks.md](specs/tasks.md). Hours are estimates (
 ## Day 2 (Mon 12-14): mass adding and account basics
 
 - [ ] Add parents, or several children, in one step (6.6, 3–4 hrs)
-- [ ] Edit name and email, change password, delete account (4.2a, 3.5 hrs)
+- [x] Delete account (4.2a)
+- [ ] Edit name and email, change password (4.2a)
 
 ## Day 3 (Tue 12-15): polish and rehearse
 
 - [ ] Small visual fixes on the screens shown in the demo
   - [ ] Drop-down tree view: light up relationship-calculator paths in brighter, higher-contrast colors so routes are easy to follow
-- [ ] Simple contact page with an email link for reporting problems (~0.5 hr)
+- [x] Contact us page, linked from Settings
 - [ ] Try the relationship calculator on the real AuraDB data (4.3)
 - [ ] Check the large demo tree shows multiple relationship paths (5.6)
 - [ ] Release to the live site, then make no more changes
@@ -31,8 +32,6 @@ The full task list is in [specs/tasks.md](specs/tasks.md). Hours are estimates (
 
 ## After the demo
 
-- [ ] Email sending and forgot password (6.10 #9)
-- [ ] Contact / report form that sends from the site
 - [ ] Rate limiting on login and register (3.8)
 - [ ] Add many people from a pasted list of names
 - [ ] Full view cleanup and consistency pass (4.6)

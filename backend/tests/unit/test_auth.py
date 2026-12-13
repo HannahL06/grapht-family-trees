@@ -45,3 +45,8 @@ def test_register_rejects_malformed_email(client, email):
     )
     assert r.status_code == 422
     assert "email" in r.text
+
+
+def test_delete_account_without_token_rejected(client):
+    r = client.request("DELETE", "/api/me", json={"email": "a@example.com", "password": "anything"})
+    assert r.status_code == 401

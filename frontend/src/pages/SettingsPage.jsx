@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { errorMessage, getMe, logout } from '../api/auth'
+import DeleteAccountDialog from '../components/DeleteAccountDialog'
 import { AppShell, Button, PillToggle } from '../components/ui'
 import { useTheme } from '../theme'
 
@@ -24,6 +25,7 @@ export default function SettingsPage() {
   const { theme, setTheme } = useTheme()
   const [me, setMe] = useState(null)
   const [error, setError] = useState('')
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     getMe()
@@ -60,6 +62,11 @@ export default function SettingsPage() {
             Log out
           </Button>
         </Setting>
+        <Setting label="Delete account" hint="Permanently removes your account and your trees.">
+          <Button variant="soft" disabled={!me} onClick={() => setDeleting(true)}>
+            Delete account
+          </Button>
+        </Setting>
         <Link to="/contact" className="inline-block py-[18px] text-base text-accent">
           Contact us
         </Link>
@@ -79,6 +86,13 @@ export default function SettingsPage() {
           />
         </Setting>
       </section>
+
+      {deleting && (
+        <DeleteAccountDialog
+          onDeleted={() => navigate('/', { replace: true })}
+          onClose={() => setDeleting(false)}
+        />
+      )}
     </AppShell>
   )
 }

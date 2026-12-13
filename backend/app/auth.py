@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from neo4j.exceptions import ConstraintError
 from pydantic import BaseModel, EmailStr
 
-from app.core.db import read_query, run_query
+from app.core.db import read_query, run_in_transaction, run_query
 from app.core.dependencies import get_current_user
 from app.core.security import (
     create_access_token,
@@ -126,3 +126,39 @@ def logout():
 @router.get("/me", response_model=UserResponse)
 def get_me(current_user: dict = Depends(get_current_user)):
     return current_user
+
+
+class AccountDelete(BaseModel):
+    email: str
+    password: str
+
+
+@router.delete("/me", status_code=204)
+def delete_me(body: AccountDelete, current_user: dict = Depends(get_current_user)):
+    """Permanently delete the account: every tree the user owns with everyone
+    in it, their contact messages, and the user. The password is asked for
+    and email again, so an unattended or stolen session can't do this."""
+    params = {"user_id": current_user["id"]}
+    rows = read_query("MATCH (u:User {id: $user_id}) RETURN u.password_hash AS password_hash", params)
+    # 400, not 401: a 401 would make the app treat the session as expired.
+    # One message for either mistake, so it doesn't say which was right.
+    if (
+        not rows
+        or body.email.strip().lower() != current_user["email"]
+        or not verify_password(body.password, rows[0]["password_hash"])
+    ):
+        raise HTTPException(status_code=400, detail="Email or password is incorrect")
+
+    # One transaction, so a failure never leaves a half-deleted account.
+    # People first: they are found through their tree.
+    def delete_all(run):
+        run(
+            "MATCH (t:Tree {owner_id: $user_id}) "
+            "MATCH (p:Person {tree_id: t.id}) DETACH DELETE p",
+            params,
+        )
+        run("MATCH (t:Tree {owner_id: $user_id}) DETACH DELETE t", params)
+        run("MATCH (:User {id: $user_id})-[:SENT]->(m:ContactMessage) DETACH DELETE m", params)
+        run("MATCH (u:User {id: $user_id}) DETACH DELETE u", params)
+
+    run_in_transaction(delete_all)
