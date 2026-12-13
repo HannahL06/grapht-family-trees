@@ -18,6 +18,23 @@ export async function getMe() {
   return data
 }
 
+/** Fired after the name or email changes, so the header can show the new name. */
+export const ACCOUNT_CHANGED = 'grapht:account-changed'
+
+/** Change the name and/or email; resolves to the updated user. */
+export async function updateMe(changes) {
+  const { data } = await client.patch('/me', changes)
+  window.dispatchEvent(new Event(ACCOUNT_CHANGED))
+  return data
+}
+
+export async function changePassword(currentPassword, newPassword) {
+  await client.post('/me/password', {
+    current_password: currentPassword,
+    new_password: newPassword,
+  })
+}
+
 /** Permanently deletes the account and all its data, then logs out. */
 export async function deleteAccount(email, password) {
   await client.delete('/me', { data: { email, password } })

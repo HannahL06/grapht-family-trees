@@ -453,8 +453,8 @@ A third view next to Graph and Tree: the same family drawn in 3D that you orbit,
 
 ---
 
-### 4.2a Account management: edit profile, change password, delete account [~]
-**Status (2026-12-13):** delete account is done (`DELETE /me`, which also removes the user's contact messages, and the dialog in Settings; tests pass). Still to do: edit profile and change password.
+### 4.2a Account management: edit profile, change password, delete account [x]
+**Status (2026-12-13):** delete account is done (`DELETE /me`, which also removes the user's contact messages, and the dialog in Settings; tests pass). Edit name and email (`PATCH /me`) and change password (`POST /me/password`, 8-character minimum, also applied at registration) are done too.
 
 Today the Settings page shows the name and email read-only, and there is no way to change them, change the password, or delete the account. This task adds all three, backend and UI. Estimate 3.5 hrs. **Deferred (2026-12-09):** do it after 4.3 and 4.4. Not in this task, deliberately: **forgot-password / reset by email** and **email verification when changing an address**, which both need an email-sending service (Task 4.7).
 

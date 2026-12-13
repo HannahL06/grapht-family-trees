@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getMe, isLoggedIn, logout } from '../../api/auth'
+import { ACCOUNT_CHANGED, getMe, isLoggedIn, logout } from '../../api/auth'
 
 /** Header user button: shows the name, opens a small menu with Log out. */
 export default function UserMenu() {
@@ -12,9 +12,13 @@ export default function UserMenu() {
 
   useEffect(() => {
     if (!loggedIn) return
-    getMe()
-      .then((me) => setName(me.name))
-      .catch(() => {})
+    const load = () =>
+      getMe()
+        .then((me) => setName(me.name))
+        .catch(() => {})
+    load()
+    window.addEventListener(ACCOUNT_CHANGED, load)
+    return () => window.removeEventListener(ACCOUNT_CHANGED, load)
   }, [loggedIn])
 
   // Close when clicking outside

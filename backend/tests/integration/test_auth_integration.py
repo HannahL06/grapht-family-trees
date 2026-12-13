@@ -160,3 +160,74 @@ def test_delete_account_wrong_details_delete_nothing(client, register_user, wron
 
     assert r.status_code == 400
     assert _left(user_id, tree_id) == {"users": 1, "trees": 1, "people": 1, "messages": 1}
+
+
+PASSWORD = "correct-horse-battery-staple"
+
+
+def _login(client, email, password=PASSWORD):
+    return client.post("/api/auth/login", json={"email": email, "password": password})
+
+
+def _signed_up(client, register_user):
+    """A throwaway user (never the shared ones): their email and headers."""
+    email = f"edit-{uuid.uuid4()}@example.com"
+    register_user(email=email)
+    token = _login(client, email).json()["access_token"]
+    return email, {"Authorization": f"Bearer {token}"}
+
+
+def test_change_name_keeps_email(client, register_user):
+    email, headers = _signed_up(client, register_user)
+
+    r = client.patch("/api/me", json={"name": "  New Name "}, headers=headers)
+
+    assert r.status_code == 200
+    assert (r.json()["name"], r.json()["email"]) == ("New Name", email)
+    assert "password_hash" not in r.json()
+
+
+def test_change_email_is_lowercased_and_replaces_the_old(client, register_user):
+    email, headers = _signed_up(client, register_user)
+    new = f"new-{uuid.uuid4()}@example.com"
+
+    r = client.patch("/api/me", json={"email": new.upper()}, headers=headers)
+
+    assert r.json()["email"] == new
+    assert _login(client, new).status_code == 200
+    assert _login(client, email).status_code == 401
+    run_query("MATCH (u:User {email: $email}) DETACH DELETE u", {"email": new})
+
+
+def test_change_email_to_a_taken_one_is_rejected(client, register_user):
+    email, headers = _signed_up(client, register_user)
+    taken, _ = _signed_up(client, register_user)
+
+    r = client.patch("/api/me", json={"email": taken}, headers=headers)
+
+    assert r.status_code == 400
+    assert client.get("/api/me", headers=headers).json()["email"] == email
+
+
+def test_change_password(client, register_user):
+    email, headers = _signed_up(client, register_user)
+    body = {"current_password": PASSWORD, "new_password": "a-brand-new-password"}
+
+    assert client.post("/api/me/password", json=body, headers=headers).status_code == 204
+
+    assert _login(client, email).status_code == 401
+    assert _login(client, email, "a-brand-new-password").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"current_password": "wrong", "new_password": "a-brand-new-password"},
+        {"current_password": PASSWORD, "new_password": PASSWORD},
+    ],
+)
+def test_rejected_password_change_changes_nothing(client, register_user, body):
+    email, headers = _signed_up(client, register_user)
+
+    assert client.post("/api/me/password", json=body, headers=headers).status_code == 400
+    assert _login(client, email).status_code == 200

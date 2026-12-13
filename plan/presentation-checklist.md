@@ -18,7 +18,7 @@ The full task list is in [specs/tasks.md](specs/tasks.md). Hours are estimates (
 
 - [ ] Add parents, or several children, in one step (6.6, 3–4 hrs)
 - [x] Delete account (4.2a)
-- [ ] Edit name and email, change password (4.2a)
+- [x] Edit name and email, change password (4.2a)
 
 ## Day 3 (Tue 12-15): polish and rehearse
 

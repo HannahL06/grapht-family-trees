@@ -1,10 +1,11 @@
 import uuid
 from datetime import datetime, timezone
+from typing import Annotated
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException
 from neo4j.exceptions import ConstraintError
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
 from app.core.db import read_query, run_in_transaction, run_query
 from app.core.dependencies import get_current_user
@@ -18,11 +19,14 @@ from app.core.security import (
 
 router = APIRouter()
 
+# One rule for every place a password is chosen (register and change).
+NewPassword = Annotated[str, Field(min_length=8)]
+
 
 class UserCreate(BaseModel):
     name: str
     email: EmailStr  # a malformed address is rejected with 422 before it reaches the database
-    password: str
+    password: NewPassword
 
 
 class UserResponse(BaseModel):
@@ -162,3 +166,49 @@ def delete_me(body: AccountDelete, current_user: dict = Depends(get_current_user
         run("MATCH (u:User {id: $user_id}) DETACH DELETE u", params)
 
     run_in_transaction(delete_all)
+
+
+class AccountUpdate(BaseModel):
+    # Only the fields that are sent change.
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
+    email: EmailStr | None = None
+
+
+@router.patch("/me", response_model=UserResponse)
+def update_me(body: AccountUpdate, current_user: dict = Depends(get_current_user)):
+    params = {
+        "user_id": current_user["id"],
+        "name": body.name,
+        "email": body.email.lower() if body.email else None,
+    }
+    try:
+        rows = run_query(
+            "MATCH (u:User {id: $user_id}) "
+            "SET u.name = coalesce($name, u.name), u.email = coalesce($email, u.email) "
+            "RETURN u.id AS id, u.name AS name, u.email AS email",
+            params,
+        )
+    except ConstraintError:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    return rows[0]
+
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: NewPassword
+
+
+@router.post("/me/password", status_code=204)
+def change_password(body: PasswordChange, current_user: dict = Depends(get_current_user)):
+    """Tokens already issued stay valid until they expire (they are stateless)."""
+    params = {"user_id": current_user["id"]}
+    rows = read_query("MATCH (u:User {id: $user_id}) RETURN u.password_hash AS password_hash", params)
+    # 400, not 401: a 401 would make the app treat the session as expired.
+    if not rows or not verify_password(body.current_password, rows[0]["password_hash"]):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    if body.new_password == body.current_password:
+        raise HTTPException(status_code=400, detail="The new password must be different")
+    run_query(
+        "MATCH (u:User {id: $user_id}) SET u.password_hash = $password_hash",
+        {**params, "password_hash": hash_password(body.new_password)},
+    )
