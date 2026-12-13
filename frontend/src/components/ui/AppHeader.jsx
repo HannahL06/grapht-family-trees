@@ -6,7 +6,7 @@ import UserMenu from './UserMenu'
 /**
  * The top bar: logo, Trees / Members tabs, then any page-specific controls
  * (`toolbar`, e.g. the tree page's search and view switch), then the user
- * menu, which holds Settings.
+ * button, which opens Settings.
  */
 export default function AppHeader({ toolbar }) {
   const { pathname } = useLocation()

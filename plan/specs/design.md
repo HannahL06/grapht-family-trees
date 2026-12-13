@@ -350,4 +350,4 @@ While the relationship calculator is open, choosing a person in the tree (or fro
 
 ### Settings in the user menu (added 2026-12-13)
 
-There is no settings (gear) button in the header any more: clicking your name opens a menu with Settings and Log out.
+There is no settings (gear) button in the header any more: clicking your name opens the Settings page, which has Log out.
