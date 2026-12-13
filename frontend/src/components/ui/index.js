@@ -1,7 +1,7 @@
 export { default as Button } from './Button'
 export { default as PillToggle } from './PillToggle'
 export { default as Card } from './Card'
-export { TextField, TextArea, SearchField } from './TextField'
+export { TextField, TextArea, SelectField, SearchField } from './TextField'
 export { default as Dialog } from './Dialog'
 export { default as Logo } from './Logo'
 export { default as PageTitle, AccentRule } from './PageTitle'

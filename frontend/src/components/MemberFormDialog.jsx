@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { errorMessage } from '../api/auth'
-import { Button, Dialog, TextArea, TextField } from './ui'
+import { Button, Dialog, SelectField, TextArea, TextField } from './ui'
 
 const toInt = (v) => (v === '' || v == null ? null : Number.parseInt(v, 10))
 const toText = (v) => (v.trim() === '' ? null : v.trim())
@@ -88,6 +88,8 @@ const MAX_PARENTS = 2
  *  - person:          pre-fill values (edit mode)
  *  - spouses:         edit mode only; one marriage-year field per spouse
  *  - askMarriageYear: spouse mode; one optional marriage-year field
+ *  - people, edges:   add mode; offers to link the new person to one of them,
+ *                     passed to onSubmit as `link: {personId, kind}`
  *  - onAddRelative(kind) / onDelete: edit mode; show "Add a relative" buttons
  *    and a Delete link (the caller swaps this dialog for the next one)
  *  - parentCount:     edit mode; "+ Parent" is disabled at two parents
@@ -100,6 +102,8 @@ export default function MemberFormDialog({
   person,
   spouses = [],
   askMarriageYear = false,
+  people,
+  edges = [],
   onAddRelative,
   parentCount = 0,
   onDelete,
@@ -116,6 +120,16 @@ export default function MemberFormDialog({
   })
   // New spouse (add-spouse mode)
   const [newMarriage, setNewMarriage] = useState(emptyMarriage)
+  // Add mode: who the new person is linked to, if anyone
+  const [link, setLink] = useState({ personId: '', kind: 'child' })
+  const sortedPeople = useMemo(
+    () => [...(people ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [people],
+  )
+  const hasTwoParents = (id) =>
+    edges.filter((e) => e.type === 'PARENT_OF' && e.target === id).length >= MAX_PARENTS
+  const parentFull = link.personId !== '' && hasTwoParents(link.personId)
+  const addingSpouse = askMarriageYear || (link.personId !== '' && link.kind === 'spouse')
   // Existing marriages (edit mode), keyed by relationship id
   const [marriages, setMarriages] = useState(
     Object.fromEntries(
@@ -148,6 +162,7 @@ export default function MemberFormDialog({
           birth_place: toText(String(form.birth_place)),
           notes: toText(String(form.notes)),
         },
+        link: link.personId ? link : null,
         marriage: toMarriage(newMarriage),
         marriages: Object.fromEntries(
           Object.entries(marriages).map(([id, m]) => [id, toMarriage(m)]),
@@ -164,6 +179,41 @@ export default function MemberFormDialog({
     <Dialog title={title} onClose={onClose} wide>
       {/* two columns where there is room, so the fields fit without scrolling */}
       <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
+        {sortedPeople.length > 0 && (
+          <>
+            <SelectField
+              label="Related to (optional)"
+              value={link.personId}
+              onChange={(e) => {
+                const personId = e.target.value
+                setLink((l) => ({
+                  personId,
+                  // a third parent isn't allowed: fall back to child
+                  kind: l.kind === 'parent' && hasTwoParents(personId) ? 'child' : l.kind,
+                }))
+              }}
+            >
+              <option value="">No one</option>
+              {sortedPeople.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label="New person is their"
+              value={link.kind}
+              disabled={!link.personId}
+              onChange={(e) => setLink((l) => ({ ...l, kind: e.target.value }))}
+            >
+              <option value="child">Child</option>
+              <option value="spouse">Spouse</option>
+              <option value="parent" disabled={parentFull}>
+                {parentFull ? 'Parent (already has two)' : 'Parent'}
+              </option>
+            </SelectField>
+          </>
+        )}
         <div className="flex items-end gap-4 sm:col-span-2">
           <TextField
             label="Name"
@@ -200,7 +250,7 @@ export default function MemberFormDialog({
           onChange={set('notes')}
         />
 
-        {askMarriageYear && (
+        {addingSpouse && (
           <div className="sm:col-span-2">
             <MarriageFields title="Marriage" value={newMarriage} onChange={setNewMarriage} />
           </div>

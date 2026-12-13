@@ -33,6 +33,22 @@ export function TextArea({ label: text, className = '', ...props }) {
   )
 }
 
+export function SelectField({ label: text, className = '', children, ...props }) {
+  const id = useId()
+  return (
+    <div className={className}>
+      {text && (
+        <label htmlFor={id} className={label}>
+          {text}
+        </label>
+      )}
+      <select id={id} className={`${input} disabled:opacity-50`} {...props}>
+        {children}
+      </select>
+    </div>
+  )
+}
+
 /** A hairline field with a magnifier inside; the wrapper takes the border. */
 export function SearchField({ className = '', ...props }) {
   return (
