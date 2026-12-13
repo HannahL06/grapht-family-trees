@@ -332,3 +332,9 @@ A fifth view, styled after Topola Viewer's transit map and written here (no new 
 2. Branch collapse/expand
 3. Second view mode (traditional layout) — keep only graph layout
 4. Editor/viewer roles — simplify to owner-only access (no sharing)
+
+### Adding from a line (added 2026-12-13)
+
+Clicking a marriage line opens the add form for that couple's child; clicking a parent-child line adds a sibling of that child. Both parents start ticked, and unticking one makes a half-sibling (at least one must stay ticked). Works in the Graph, Tree, Drop-down and Timeline views; in the Family view the marriage label adds a child and the line under the parents adds a sibling. Large trees shown as the bubble map may not draw every line. No API change: it posts the person, then one `PARENT_OF` per ticked parent.
+
+The relationship calculator button floats on the canvas beside the add-person button (it is no longer in the top bar).

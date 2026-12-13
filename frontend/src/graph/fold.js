@@ -421,6 +421,7 @@ export function layoutFold(family, rootId, { open, choice, width, up = new Set()
   function addMarriage(unit, a, b, spouse, labelX, drop, data) {
     marriages.push({
       key: `${unit.key}~${spouse.id}`,
+      ids: [a.id, b.id],
       x1: unit.x + a.x + PERSON_W,
       x2: unit.x + b.x,
       labelX,

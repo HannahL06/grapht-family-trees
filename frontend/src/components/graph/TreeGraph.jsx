@@ -90,6 +90,8 @@ export default function TreeGraph({
   onFocus,
   names,
   search = '',
+  onAddChild,
+  onAddSibling,
   children,
 }) {
   const [sigmaInstance, setSigmaInstance] = useState(null) // for the overlays
@@ -101,6 +103,7 @@ export default function TreeGraph({
   const highlightedRef = useRef(null)
   const selectedRef = useRef(selectedId)
   const onSelectRef = useRef(onSelect)
+  const lineRef = useRef({ onAddChild, onAddSibling })
   const lastViewRef = useRef(null)
   const viewRef = useRef({ size: MAX_SIZE, bbox: null }) // size and padding from the last fit
   const tokens = useTokens()
@@ -112,6 +115,7 @@ export default function TreeGraph({
     tokensRef.current = tokens
     pathRef.current = path
     onSelectRef.current = onSelect
+    lineRef.current = { onAddChild, onAddSibling }
   })
 
   // Create Sigma once.
@@ -173,6 +177,8 @@ export default function TreeGraph({
         labelGridCellSize: 30,
         labelDensity: 5,
         stagePadding: 60,
+        enableEdgeEvents: true, // lines are clickable
+        edgePickingPadding: 6, // px around a thin line that still counts as on it
         // node sizes in screen pixels, so they don't balloon when the graph is small
         // (they still grow as you zoom in, which is what reveals the names)
         itemSizesReference: 'screen',
@@ -180,6 +186,16 @@ export default function TreeGraph({
     })
     sigma.on('clickNode', ({ node }) => onSelectRef.current(node))
     sigma.on('clickStage', () => onSelectRef.current(null))
+    sigma.on('clickEdge', ({ edge }) => {
+      const graph = sigma.getGraph()
+      const [source, target] = graph.extremities(edge)
+      if (graph.getEdgeAttribute(edge, 'relation') === 'MARRIED_TO') {
+        lineRef.current.onAddChild?.([source, target])
+      } else lineRef.current.onAddSibling?.(target)
+    })
+    const pointer = (on) => () => (containerRef.current.style.cursor = on ? 'pointer' : '')
+    sigma.on('enterEdge', pointer(true))
+    sigma.on('leaveEdge', pointer(false))
     sigma.on('afterRender', () => placeOverlay(sigma, overlayRefs(), selectedRef.current))
     // (selection is cleared by clicking empty canvas; clicks on the card never reach Sigma)
     sigmaRef.current = sigma

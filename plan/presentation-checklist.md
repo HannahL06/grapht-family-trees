@@ -10,8 +10,8 @@ The full task list is in [specs/tasks.md](specs/tasks.md). Hours are estimates (
 - [ ] Fix adding people and relatives, including by clicking in the tree
   - [x] Make the add-person form (add button, graph view) wider so all fields fit without scrolling
   - [x] From the add button, give the option to click someone already in the tree, then add a relative connected to them
-  - [ ] Click a marriage link to open a form for adding the couple's child
-  - [ ] Click a parent-child link to open a form for adding a sibling; give the sibling both parents by default, with the option to untick one for a half-sibling (details may change this)
+  - [x] Click a marriage link to open a form for adding the couple's child
+  - [x] Click a parent-child link to open a form for adding a sibling; give the sibling both parents by default, with the option to untick one for a half-sibling (details may change this)
 - [ ] Add parents, or several children, in one step (6.6, 3–4 hrs)
 - [ ] Add many people from a pasted list of names
 

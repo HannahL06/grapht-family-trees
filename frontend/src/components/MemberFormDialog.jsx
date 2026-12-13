@@ -90,6 +90,8 @@ const MAX_PARENTS = 2
  *  - askMarriageYear: spouse mode; one optional marriage-year field
  *  - people, edges:   add mode; offers to link the new person to one of them,
  *                     passed to onSubmit as `link: {personId, kind}`
+ *  - parentChoices:   [{id, name}], when adding a child or sibling from a line:
+ *                     each is ticked, passed to onSubmit as `parentIds`
  *  - onAddRelative(kind) / onDelete: edit mode; show "Add a relative" buttons
  *    and a Delete link (the caller swaps this dialog for the next one)
  *  - parentCount:     edit mode; "+ Parent" is disabled at two parents
@@ -104,6 +106,7 @@ export default function MemberFormDialog({
   askMarriageYear = false,
   people,
   edges = [],
+  parentChoices,
   onAddRelative,
   parentCount = 0,
   onDelete,
@@ -143,6 +146,7 @@ export default function MemberFormDialog({
       ]),
     ),
   )
+  const [parentIds, setParentIds] = useState(() => parentChoices?.map((p) => p.id) ?? [])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -151,6 +155,10 @@ export default function MemberFormDialog({
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
+    if (parentChoices && !parentIds.length) {
+      setError('Tick at least one parent.')
+      return
+    }
     setBusy(true)
     try {
       await onSubmit({
@@ -163,6 +171,7 @@ export default function MemberFormDialog({
           notes: toText(String(form.notes)),
         },
         link: link.personId ? link : null,
+        parentIds,
         marriage: toMarriage(newMarriage),
         marriages: Object.fromEntries(
           Object.entries(marriages).map(([id, m]) => [id, toMarriage(m)]),
@@ -228,6 +237,24 @@ export default function MemberFormDialog({
             onChange={(gender) => setForm((f) => ({ ...f, gender }))}
           />
         </div>
+        {parentChoices && (
+          <fieldset className="flex flex-wrap gap-x-5 gap-y-1 rounded-lg border border-rule p-3 sm:col-span-2">
+            <legend className="px-1 text-[13px] font-medium">Parents</legend>
+            {parentChoices.map((p) => (
+              <label key={p.id} className="flex cursor-pointer items-center gap-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={parentIds.includes(p.id)}
+                  onChange={(e) =>
+                    setParentIds((ids) => (e.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id)))
+                  }
+                  className="size-4 accent-accent"
+                />
+                {p.name}
+              </label>
+            ))}
+          </fieldset>
+        )}
         <div className="grid grid-cols-2 gap-4">
           <TextField
             label="Born (year)"

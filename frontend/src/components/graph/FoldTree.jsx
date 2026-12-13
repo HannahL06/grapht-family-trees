@@ -54,6 +54,21 @@ const PathLine = ({ d }) => (
   </>
 )
 
+/** A wide invisible line over a drawn one, so it can be clicked. */
+const HitLine = ({ d, title, onClick }) => (
+  <path
+    data-line
+    d={d}
+    fill="none"
+    strokeWidth="14"
+    onClick={onClick}
+    className="cursor-pointer stroke-transparent hover:stroke-accent/25"
+    style={{ pointerEvents: 'stroke' }}
+  >
+    <title>{title}</title>
+  </path>
+)
+
 /** A person and their spouses, one box each, and the arrow that drops their children down. */
 function FamilyUnit({ unit, selectedId, onPick, onToggle, pathIds, ends }) {
   return (
@@ -108,7 +123,7 @@ function FamilyUnit({ unit, selectedId, onPick, onToggle, pathIds, ends }) {
  *  - details: the people list, for years
  *  - children: the selected person's card
  */
-export default function FoldTree({ data, details, selectedId, onSelect, path = null, children }) {
+export default function FoldTree({ data, details, selectedId, onSelect, path = null, onAddChild, onAddSibling, children }) {
   const family = useMemo(() => (data && details ? buildFamily(data, details) : null), [data, details])
   const roots = useMemo(() => (family ? findRoots(family) : []), [family])
   const [chosenRoot, setChosenRoot] = useState(null)
@@ -273,7 +288,7 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
   }
 
   function pointerDown(e) {
-    if (e.button !== 0 || e.target.closest('button, select, [data-overlay]')) return
+    if (e.button !== 0 || e.target.closest('button, select, [data-overlay], [data-line]')) return
     e.currentTarget.setPointerCapture(e.pointerId)
     dragRef.current = { x: e.clientX, y: e.clientY, from: view, moved: false }
   }
@@ -381,6 +396,19 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
                 )}
               </g>
             ))}
+            {layout.links
+              .filter((l) => l.childId)
+              .map((l) => (
+                <HitLine key={l.key} d={linkPath(l)} title="Add a sibling" onClick={() => onAddSibling(l.childId)} />
+              ))}
+            {layout.crosses.map((c) => (
+              <HitLine
+                key={c.key}
+                d={c.d}
+                title={c.kind === 'marriage' ? 'Add a child' : 'Add a sibling'}
+                onClick={() => (c.kind === 'marriage' ? onAddChild(c.people) : onAddSibling(c.people.at(-1)))}
+              />
+            ))}
           </svg>
           {layout.units.map((unit) => (
             <FamilyUnit
@@ -393,6 +421,12 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
               ends={ends}
             />
           ))}
+          {/* above the boxes' containers, which would otherwise take these clicks */}
+          <svg className="pointer-events-none absolute top-0 left-0 overflow-visible" width="1" height="1">
+            {layout.marriages.map((m) => (
+              <HitLine key={m.key} d={`M${m.x1} ${m.y}H${m.x2}`} title="Add a child" onClick={() => onAddChild(m.ids)} />
+            ))}
+          </svg>
           {layout.arrows.map((a) => (
             <button
               key={a.key}
