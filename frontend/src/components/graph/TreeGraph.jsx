@@ -89,6 +89,11 @@ function applyHighlight(sigma, id, highlightedRef) {
   }
 }
 
+/** On a large map zoomed right out, the people are behind the circles. */
+function behindCircles(sigma, onMap) {
+  return onMap && sigma.getGraph().order > MAP_LIMIT && PERSON_UNITS * pixelsPerUnit(sigma) < PEOPLE_PX
+}
+
 /**
  * Put the selection ring on the selected node, and show the member card. The
  * ring is plain HTML on top of the canvas, repositioned after every render so
@@ -143,6 +148,7 @@ export default function TreeGraph({
   const [sigmaInstance, setSigmaInstance] = useState(null) // for the overlays
   const [bubbles, setBubbles] = useState(null) // {data, map} of a large tree
   const [mapped, setMapped] = useState(null) // the data whose map has been laid out
+  const [overview, setOverview] = useState(false) // are the map's circles up?
   const mapRef = useRef(false) // is the map on screen?
   const viewKeyRef = useRef(null) // where the map's zoom and place are saved
   const containerRef = useRef(null)
@@ -246,11 +252,7 @@ export default function TreeGraph({
         // storage full or blocked: the next visit shows the whole tree
       }
     })
-    // on a large map zoomed right out, the people are behind the circles
-    const hidden = () =>
-      mapRef.current &&
-      sigma.getGraph().order > MAP_LIMIT &&
-      PERSON_UNITS * pixelsPerUnit(sigma) < PEOPLE_PX
+    const hidden = () => behindCircles(sigma, mapRef.current)
     sigma.on('clickNode', ({ node }) => {
       if (hidden()) return
       // a junction stands for a couple: offer to add their child
@@ -272,7 +274,8 @@ export default function TreeGraph({
     const pointer = (on) => () => (containerRef.current.style.cursor = on ? 'pointer' : '')
     sigma.on('enterEdge', pointer(true))
     sigma.on('leaveEdge', pointer(false))
-    sigma.on('afterRender', () => placeOverlay(sigma, overlayRefs(), selectedRef.current))
+    // behind the circles, the selection is kept but its ring and card are not shown
+    sigma.on('afterRender', () => placeOverlay(sigma, overlayRefs(), hidden() ? null : selectedRef.current))
     // (selection is cleared by clicking empty canvas; clicks on the card never reach Sigma)
     sigmaRef.current = sigma
     setSigmaInstance(sigma)
@@ -441,10 +444,11 @@ export default function TreeGraph({
 
   // The card's size changes when its content loads, so re-place it after every render.
   useEffect(() => {
+    const sigma = sigmaRef.current
     placeOverlay(
-      sigmaRef.current,
+      sigma,
       { card: cardRef.current, ring: ringRef.current },
-      selectedRef.current,
+      sigma && behindCircles(sigma, mapRef.current) ? null : selectedRef.current,
     )
   })
 
@@ -484,7 +488,7 @@ export default function TreeGraph({
               path={path}
               names={names}
               search={search}
-              onClear={() => onSelect(null)}
+              onOverview={setOverview}
             />
           )}
           {mapped !== data && data?.nodes.length > MAP_LIMIT && (
@@ -507,7 +511,7 @@ export default function TreeGraph({
         />
       )}
       {/* a large tree's focus bar has the bottom left */}
-      {(selectedId || focus) && !path && <KinLegend atTop={Boolean(focus)} />}
+      {(selectedId || focus) && !path && !overview && <KinLegend atTop={Boolean(focus)} />}
       {/* selection ring and halo around the selected person */}
       <div
         ref={ringRef}
