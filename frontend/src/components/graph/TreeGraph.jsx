@@ -5,18 +5,16 @@ import { layerPlain, pathCurved, pathLine, pathStep, sdfCircle, sdfSquare } from
 import { animateNodes } from 'sigma/utils'
 import { useEffect, useRef, useState } from 'react'
 import { applyTheme, buildGraph, readPositions, shortName } from '../../graph/build'
-import { buildMap } from '../../graph/clusters'
 import { isJunction } from '../../graph/families'
 import { applyTreeLayout } from '../../graph/layouts'
 import { fitMap, pixelsPerUnit, placeOnMap } from '../../graph/map'
 import { PERSON_UNITS } from '../../graph/mapLayout'
 import { FOCUS_SIZE, MAX_SIZE, frameFocus, tightenView } from '../../graph/sizing'
 import { useTokens } from '../../theme'
-import BubbleMap from './BubbleMap'
-import DensityMap, { PEOPLE_PX } from './DensityMap'
 import FocusChips from './FocusChips'
 import KinLegend from './KinLegend'
 import MapControls from './MapControls'
+import MapMarkers, { DOT_PX } from './MapMarkers'
 import YearTags from './YearTags'
 
 const CLEAR = 'rgba(0,0,0,0)'
@@ -31,12 +29,8 @@ const CURVE_PATH = pathCurved({ curvature: 0.16 })
 // circle is at least this big (rendered radius in pixels); zoom in to read
 // the names of a very large tree.
 const LABEL_MIN_RADIUS = 18
-// Bigger trees than this get circles for crowds when zoomed out on the Graph view.
+// Bigger trees than this are mostly dots when zoomed out on the Graph view.
 const MAP_LIMIT = 500
-// false brings back the earlier nested bubbles for large trees
-const USE_DENSITY_MAP = true
-// there, people are smaller than usual and still get a name
-const MAP_LABEL_RADIUS = 12
 // For large trees, zooming and gliding are gentler (the second value of each is Sigma's own)
 const GENTLE_ZOOMING = { zoomingRatio: [1.2, 1.7], inertiaRatio: [1, 3] }
 const SLIDE_MS = 450 // how long people take to move when the focus changes
@@ -89,9 +83,23 @@ function applyHighlight(sigma, id, highlightedRef) {
   }
 }
 
-/** On a large map zoomed right out, the people are behind the circles. */
-function behindCircles(sigma, onMap) {
-  return onMap && sigma.getGraph().order > MAP_LIMIT && PERSON_UNITS * pixelsPerUnit(sigma) < PEOPLE_PX
+/** On a large map zoomed right out, the lines are too fine to be aimed at. */
+function onlyDots(sigma, onMap) {
+  return onMap && sigma.getGraph().order > MAP_LIMIT && PERSON_UNITS * pixelsPerUnit(sigma) < DOT_PX
+}
+
+/** The person closest to a click, if one is within reach of it (px). */
+function personNear(sigma, at, reach = 8) {
+  const graph = sigma.getGraph()
+  let near = null
+  let best = reach
+  graph.forEachNode((id, spot) => {
+    if (isJunction(id)) return
+    const p = sigma.graphToViewport(spot)
+    const away = Math.hypot(p.x - at.x, p.y - at.y)
+    if (away < best) [near, best] = [id, away]
+  })
+  return near
 }
 
 /**
@@ -146,9 +154,7 @@ export default function TreeGraph({
   children,
 }) {
   const [sigmaInstance, setSigmaInstance] = useState(null) // for the overlays
-  const [bubbles, setBubbles] = useState(null) // {data, map} of a large tree
   const [mapped, setMapped] = useState(null) // the data whose map has been laid out
-  const [overview, setOverview] = useState(false) // are the map's circles up?
   const mapRef = useRef(false) // is the map on screen?
   const viewKeyRef = useRef(null) // where the map's zoom and place are saved
   const containerRef = useRef(null)
@@ -252,18 +258,24 @@ export default function TreeGraph({
         // storage full or blocked: the next visit shows the whole tree
       }
     })
-    const hidden = () => behindCircles(sigma, mapRef.current)
+    // zoomed right out, a person can still be picked, but a stray click must not
+    // open the dialog that a line or a junction does
+    const dots = () => onlyDots(sigma, mapRef.current)
     sigma.on('clickNode', ({ node }) => {
-      if (hidden()) return
       // a junction stands for a couple: offer to add their child
       if (isJunction(node)) {
-        lineRef.current.onAddChild?.(sigma.getGraph().getNodeAttribute(node, 'parents'))
+        if (!dots()) lineRef.current.onAddChild?.(sigma.getGraph().getNodeAttribute(node, 'parents'))
       } else onSelectRef.current(node)
     })
-    sigma.on('clickStage', () => onSelectRef.current(null))
-    sigma.on('clickEdge', ({ edge }) => {
+    // a dot is too small to hit squarely, so a click beside one picks it
+    sigma.on('clickStage', ({ event }) => onSelectRef.current(dots() ? personNear(sigma, event) : null))
+    sigma.on('clickEdge', ({ edge, event }) => {
       const graph = sigma.getGraph()
-      if (hidden()) return
+      if (dots()) {
+        const near = personNear(sigma, event)
+        if (near) onSelectRef.current(near)
+        return
+      }
       const [source, target] = graph.extremities(edge)
       const { relation, parents } = graph.getEdgeAttributes(edge)
       // a line between a couple adds their child; a line to a child, a sibling
@@ -274,8 +286,7 @@ export default function TreeGraph({
     const pointer = (on) => () => (containerRef.current.style.cursor = on ? 'pointer' : '')
     sigma.on('enterEdge', pointer(true))
     sigma.on('leaveEdge', pointer(false))
-    // behind the circles, the selection is kept but its ring and card are not shown
-    sigma.on('afterRender', () => placeOverlay(sigma, overlayRefs(), hidden() ? null : selectedRef.current))
+    sigma.on('afterRender', () => placeOverlay(sigma, overlayRefs(), selectedRef.current))
     // (selection is cleared by clicking empty canvas; clicks on the card never reach Sigma)
     sigmaRef.current = sigma
     setSigmaInstance(sigma)
@@ -307,8 +318,7 @@ export default function TreeGraph({
     const shown = focus ? 'focus' : view
     const refit = previous.size === 0 || lastViewRef.current !== shown
     const slide = focus && lastViewRef.current === 'focus'
-    const large = data.nodes.length > MAP_LIMIT
-    const onMap = view === 'graph' && !focus && (USE_DENSITY_MAP || !large)
+    const onMap = view === 'graph' && !focus
     // after an edit on the map, stay looking at the same place
     const before = onMap && !refit && mapRef.current ? readView(sigma) : null
     const from = onMap && refit ? new Map() : previous
@@ -407,22 +417,6 @@ export default function TreeGraph({
         sigma.refresh()
         setMapped(data)
       })
-    } else if (view === 'graph') {
-      // a large tree without the density map: everyone gets a fixed spot inside nested bubbles, which
-      // BubbleMap draws; no force layout
-      const map = buildMap(data)
-      graph.updateEachNodeAttributes((id, a) => ({ ...a, ...map.positions.get(id) }))
-      const { x, y, r } = map.root
-      sigma.setCustomBBox({ x: [x - r, x + r], y: [y - r, y + r] })
-      if (refit) sigma.getCamera().setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 })
-      sigma.refresh()
-      sigma.setSetting('labelRenderedSizeThreshold', MAP_LABEL_RADIUS)
-      gentle()
-      // the map zooms very far in: don't let lines grow with it
-      // (BubbleMap sizes the people itself)
-      sigma.setSetting('zoomToSizeRatioFunction', () => 1)
-      sigma.refresh() // a setting change drops the line index; BubbleMap repaints before the next frame
-      queueMicrotask(() => setBubbles({ data, map }))
     } else {
       applyTreeLayout(graph)
       sigma.refresh()
@@ -444,11 +438,10 @@ export default function TreeGraph({
 
   // The card's size changes when its content loads, so re-place it after every render.
   useEffect(() => {
-    const sigma = sigmaRef.current
     placeOverlay(
-      sigma,
+      sigmaRef.current,
       { card: cardRef.current, ring: ringRef.current },
-      sigma && behindCircles(sigma, mapRef.current) ? null : selectedRef.current,
+      selectedRef.current,
     )
   })
 
@@ -460,8 +453,9 @@ export default function TreeGraph({
     applyHighlight(sigma, selectedId, highlightedRef)
 
     const graph = sigma.getGraph()
-    // (on the bubble map of a large tree, BubbleMap does the scrolling)
-    if (selectedId && graph.hasNode(selectedId) && !graph.getNodeAttribute(selectedId, 'visibility')) {
+    // (on a large map MapMarkers does the scrolling)
+    const marked = mapRef.current && graph.order > MAP_LIMIT
+    if (!marked && selectedId && graph.hasNode(selectedId) && !graph.getNodeAttribute(selectedId, 'visibility')) {
       const a = graph.getNodeAttributes(selectedId)
       const p = sigma.graphToViewport({ x: a.x, y: a.y })
       const { width, height } = sigma.getDimensions()
@@ -478,18 +472,11 @@ export default function TreeGraph({
       {sigmaInstance && focus && (
         <FocusChips sigma={sigmaInstance} chips={focus.chips} names={names} onFocus={onFocus} />
       )}
-      {sigmaInstance && view === 'graph' && !focus && (USE_DENSITY_MAP || data?.nodes.length <= MAP_LIMIT) && (
+      {sigmaInstance && view === 'graph' && !focus && (
         <>
           {people && <YearTags sigma={sigmaInstance} people={people} />}
           {mapped === data && data.nodes.length > MAP_LIMIT && (
-            <DensityMap
-              sigma={sigmaInstance}
-              selectedId={selectedId}
-              path={path}
-              names={names}
-              search={search}
-              onOverview={setOverview}
-            />
+            <MapMarkers sigma={sigmaInstance} selectedId={selectedId} path={path} names={names} search={search} />
           )}
           {mapped !== data && data?.nodes.length > MAP_LIMIT && (
             <p role="status" className="absolute top-4 left-4 rounded-lg border border-rule bg-card px-3 py-1.5 text-[13px] text-muted">
@@ -499,19 +486,8 @@ export default function TreeGraph({
           <MapControls sigma={sigmaInstance} />
         </>
       )}
-      {sigmaInstance && view === 'graph' && !USE_DENSITY_MAP && bubbles?.data === data && (
-        <BubbleMap
-          sigma={sigmaInstance}
-          map={bubbles.map}
-          selectedId={selectedId}
-          path={path}
-          names={names}
-          search={search}
-          onClear={() => onSelect(null)}
-        />
-      )}
       {/* a large tree's focus bar has the bottom left */}
-      {(selectedId || focus) && !path && !overview && <KinLegend atTop={Boolean(focus)} />}
+      {(selectedId || focus) && !path && <KinLegend atTop={Boolean(focus)} />}
       {/* selection ring and halo around the selected person */}
       <div
         ref={ringRef}
