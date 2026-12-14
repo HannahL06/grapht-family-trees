@@ -42,6 +42,11 @@ const GENTLE_ZOOMING = { zoomingRatio: [1.2, 1.7], inertiaRatio: [1, 3] }
 const SLIDE_MS = 450 // how long people take to move when the focus changes
 const SELECTED_GROWTH = 3 // a selected node is drawn this much bigger
 const ANCESTOR_GROWTH = 4 // so is the common ancestor of a highlighted relationship path
+const CENTRAL_SCALE = 1.25 // the central person is bigger again
+
+/** Who the colors are about: the selected person, else a large tree's focus. */
+const centreOf = (graph, selectedId, focus) =>
+  selectedId && graph.hasNode(selectedId) ? selectedId : (focus?.id ?? null)
 
 /** The name inside a circle on the map: first name and surname initial. */
 function mapLabel(name = '') {
@@ -102,7 +107,8 @@ function placeOverlay(sigma, { card, ring }, id) {
   const a = graph.getNodeAttributes(id)
   const p = sigma.graphToViewport({ x: a.x, y: a.y })
   // node radius on screen + ring gap
-  const radius = sigma.scaleSize(a.size + SELECTED_GROWTH * (a.grow ?? 1)) + 3
+  const growth = SELECTED_GROWTH + (a.isAncestor ? ANCESTOR_GROWTH : 0)
+  const radius = sigma.scaleSize(a.size * (a.central ? CENTRAL_SCALE : 1) + growth * (a.grow ?? 1)) + 3
   ring.style.display = 'block'
   ring.style.width = ring.style.height = `${radius * 2}px`
   ring.style.transform = `translate(${p.x - radius}px, ${p.y - radius}px)`
@@ -192,7 +198,7 @@ export default function TreeGraph({
           {
             borderColor: { attribute: 'borderColor', defaultValue: CLEAR },
             size: (a, s) =>
-              a.size +
+              a.size * (a.central ? CENTRAL_SCALE : 1) +
               (a.grow ?? 1) *
                 ((s.isHighlighted ? SELECTED_GROWTH : s.isHovered ? 2 : 0) +
                   (a.isAncestor ? ANCESTOR_GROWTH : 0)),
@@ -327,8 +333,7 @@ export default function TreeGraph({
       tokensRef.current,
       pathRef.current,
       focus?.lineage,
-      focus?.id ?? (onMap ? selectedRef.current : null),
-      onMap,
+      centreOf(graph, selectedRef.current, focus),
     )
     sigma.setGraph(graph)
     // A graph of one person has a zero-size bounding box, which Sigma cannot map
@@ -395,7 +400,6 @@ export default function TreeGraph({
           pathRef.current,
           [],
           selectedRef.current,
-          true,
         )
         sigma.refresh()
         setMapped(data)
@@ -429,9 +433,9 @@ export default function TreeGraph({
   useEffect(() => {
     const sigma = sigmaRef.current
     if (!sigma) return
-    // on the map, the selected person's close family stands out
-    const centre = focus?.id ?? (mapRef.current ? selectedId : null)
-    applyTheme(sigma.getGraph(), tokens, path, focus?.lineage, centre, mapRef.current)
+    // the central person's close family stands out
+    const centre = centreOf(sigma.getGraph(), selectedId, focus)
+    applyTheme(sigma.getGraph(), tokens, path, focus?.lineage, centre)
     sigma.refresh()
   }, [tokens, path, focus, selectedId])
 
@@ -489,7 +493,6 @@ export default function TreeGraph({
             </p>
           )}
           <MapControls sigma={sigmaInstance} />
-          {selectedId && !path && <KinLegend />}
         </>
       )}
       {sigmaInstance && view === 'graph' && !USE_DENSITY_MAP && bubbles?.data === data && (
@@ -503,11 +506,13 @@ export default function TreeGraph({
           onClear={() => onSelect(null)}
         />
       )}
-      {/* selection ring: ink outline around the selected person */}
+      {/* a large tree's focus bar has the bottom left */}
+      {(selectedId || focus) && !path && <KinLegend atTop={Boolean(focus)} />}
+      {/* selection ring and halo around the selected person */}
       <div
         ref={ringRef}
         style={{ display: 'none' }}
-        className="pointer-events-none absolute top-0 left-0 rounded-full border-[2.5px] border-ink"
+        className="pointer-events-none absolute top-0 left-0 rounded-full border-4 border-accent ring-[6px] ring-accent/25"
       />
       {/* the card for the selected person (passed in as children). It stays at the
           right of the canvas, under the add-member button, whichever person is selected. */}

@@ -132,12 +132,12 @@ function closeFamily(graph, id, lineage) {
  *
  * `lineage` (optional) is a chain of person ids, the way back to the person the
  * view was centred on before; its links are drawn in the accent color. The
- * person the view is centred on now (`focusId`) is filled with the accent
- * color and bigger, as are the lines to their parents, partner and children;
- * everyone beyond their closest family (and siblings) is faded. With
- * `kinColors`, that family is filled by how they are related to `focusId`.
+ * central person (`focusId`) is filled with the ink color and marked `central`
+ * (drawn bigger), and the lines to their parents, partner and children are
+ * thick. Their closest family (and siblings) is filled by how each is related
+ * to them; everyone else is faded.
  */
-export function applyTheme(graph, tokens, path = null, lineage = [], focusId = null, kinColors = false) {
+export function applyTheme(graph, tokens, path = null, lineage = [], focusId = null) {
   const trail = new Set()
   for (let i = 1; i < lineage.length; i++) {
     trail.add(`${lineage[i - 1]}>${lineage[i]}`)
@@ -166,13 +166,14 @@ export function applyTheme(graph, tokens, path = null, lineage = [], focusId = n
     const b = a.shade === 'b'
     const isFocus = id === centred
     const isAncestor = ancestorIds.has(id) || isFocus
-    const kin = kinColors ? tokens.kin[close?.get(id)] : undefined
+    const kin = tokens.kin[close?.get(id)]
     graph.mergeNodeAttributes(id, {
-      color: ends.has(id) ? tokens.path : isFocus ? tokens.accent : (kin ?? (b ? tokens.nodeB : tokens.nodeA)),
-      labelColor: ends.has(id) ? tokens.onPath : isFocus ? tokens.onAccent : tokens.onNode,
+      color: ends.has(id) ? tokens.path : isFocus ? tokens.ink : (kin ?? (b ? tokens.nodeB : tokens.nodeA)),
+      labelColor: ends.has(id) ? tokens.onPath : isFocus ? tokens.page : tokens.onNode,
       // the darker outline
       borderColor: isAncestor ? tokens.ink : pathNodes.has(id) ? tokens.path : kin ? tokens.muted : b ? tokens.lineB : tokens.lineA,
       isAncestor,
+      central: isFocus,
       opacity: path && !pathNodes.has(id) ? FADED : close && !close.has(id) ? DISTANT : 1,
     })
   })
