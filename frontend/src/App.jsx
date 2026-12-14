@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import ErrorBoundary from './components/ErrorBoundary'
 import ProtectedRoute from './components/ProtectedRoute'
 import ContactPage from './pages/ContactPage'
 import LandingPage from './pages/LandingPage'
@@ -20,23 +21,25 @@ function App() {
   // itself lives in Settings, which reads and changes this same state.
   return (
     <ThemeProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/trees" element={protectedPage(<TreesPage />)} />
-          <Route path="/trees/:id" element={protectedPage(<TreeView />)} />
-          <Route path="/trees/:id/members" element={protectedPage(<MembersPage />)} />
-          <Route path="/trees/:id/members/:personId" element={protectedPage(<MemberPage />)} />
-          <Route path="/members" element={protectedPage(<MemberTreesPage />)} />
-          <Route path="/settings" element={protectedPage(<SettingsPage />)} />
-          <Route path="/contact" element={protectedPage(<ContactPage />)} />
-          <Route path="/styleguide" element={<Styleguide />} />
-          {/* anything unknown goes to the landing page */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
+      <ErrorBoundary>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/trees" element={protectedPage(<TreesPage />)} />
+            <Route path="/trees/:id" element={protectedPage(<TreeView />)} />
+            <Route path="/trees/:id/members" element={protectedPage(<MembersPage />)} />
+            <Route path="/trees/:id/members/:personId" element={protectedPage(<MemberPage />)} />
+            <Route path="/members" element={protectedPage(<MemberTreesPage />)} />
+            <Route path="/settings" element={protectedPage(<SettingsPage />)} />
+            <Route path="/contact" element={protectedPage(<ContactPage />)} />
+            <Route path="/styleguide" element={<Styleguide />} />
+            {/* anything unknown goes to the landing page */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </ErrorBoundary>
     </ThemeProvider>
   )
 }

@@ -84,7 +84,7 @@ User stories organized by feature area. These define what the app must do from a
 ## Out of Scope (not user stories to build)
 
 - GEDCOM import/export
-- In-law / step-relationship path analysis
+- In-law / step-relationship path analysis (except that two people who married each other are shown as such)
 - DNA analysis or genealogical research tools
 - Kubernetes deployment
 - `KNOWN_DESCENDANT_OF` undocumented ancestral edge type

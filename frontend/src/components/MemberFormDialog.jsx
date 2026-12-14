@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { errorMessage } from '../api/auth'
+import { byNameThenBirth, personLabel } from '../graph/personLabel'
 import { Button, Dialog, SelectField, TextArea, TextField } from './ui'
 
 const toInt = (v) => (v === '' || v == null ? null : Number.parseInt(v, 10))
@@ -126,7 +127,7 @@ export default function MemberFormDialog({
   // Add mode: who the new person is linked to, if anyone
   const [link, setLink] = useState({ personId: '', kind: 'child' })
   const sortedPeople = useMemo(
-    () => [...(people ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    () => [...(people ?? [])].sort(byNameThenBirth),
     [people],
   )
   const hasTwoParents = (id) =>
@@ -205,7 +206,7 @@ export default function MemberFormDialog({
               <option value="">No one</option>
               {sortedPeople.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {personLabel(p)}
                 </option>
               ))}
             </SelectField>

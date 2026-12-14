@@ -45,6 +45,7 @@ export const SearchIcon = svg(
   </>,
 )
 export const CloseIcon = svg(<path d="M6 6l12 12M18 6L6 18" />)
+export const ArrowLeftIcon = svg(<path d="M20 12H4M10 6l-6 6 6 6" />)
 export const ChevronRightIcon = svg(<path d="M9 6l6 6-6 6" />)
 export const RelationshipIcon = svg(
   <>

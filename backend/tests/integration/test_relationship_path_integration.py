@@ -159,6 +159,32 @@ def test_endpoint_unrelated_returns_no_paths(family):
     assert resp.json()["paths"] == []
 
 
+def test_endpoint_married_pair_without_shared_ancestors(family):
+    client, tree_id, ids = family
+    [path] = relationship_path(family, "Ada", "Bram").json()["paths"]
+    assert path == {
+        "label": "spouse", "depth_a": 0, "depth_b": 0, "route_count": 1,
+        "edges": [], "ancestors": [], "marriage": [ids["Ada"], ids["Bram"]],
+    }
+
+
+def test_endpoint_marriage_comes_before_shared_ancestors(family):
+    """Cora and Dan are siblings; marrying them (and divorcing) for this test
+    puts 'former spouse' ahead of the sibling path."""
+    client, tree_id, ids = family
+    relationships = f"/api/trees/{tree_id}/relationships"
+    made = client.post(
+        relationships,
+        json={"person_a_id": ids["Dan"], "person_b_id": ids["Cora"], "type": "MARRIED_TO", "divorced": True},
+    )
+    assert made.is_success, made.text
+    try:
+        labels = [p["label"] for p in relationship_path(family, "Cora", "Dan").json()["paths"]]
+        assert labels == ["former spouse", "sibling"]
+    finally:
+        client.delete(f"{relationships}/{made.json()['relationship_id']}")
+
+
 def test_endpoint_label_uses_person_b_gender(family):
     """Eli vs his mother Cora has exactly one path, so this checks only the
     label: neutral without a gender, gendered from Cora's once it is set."""

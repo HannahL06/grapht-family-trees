@@ -15,6 +15,7 @@ import { useTokens } from '../../theme'
 import BubbleMap from './BubbleMap'
 import DensityMap, { PEOPLE_PX } from './DensityMap'
 import FocusChips from './FocusChips'
+import KinLegend from './KinLegend'
 import MapControls from './MapControls'
 import YearTags from './YearTags'
 
@@ -41,6 +42,11 @@ const GENTLE_ZOOMING = { zoomingRatio: [1.2, 1.7], inertiaRatio: [1, 3] }
 const SLIDE_MS = 450 // how long people take to move when the focus changes
 const SELECTED_GROWTH = 3 // a selected node is drawn this much bigger
 const ANCESTOR_GROWTH = 4 // so is the common ancestor of a highlighted relationship path
+const CENTRAL_SCALE = 1.25 // the central person is bigger again
+
+/** Who the colors are about: the selected person, else a large tree's focus. */
+const centreOf = (graph, selectedId, focus) =>
+  selectedId && graph.hasNode(selectedId) ? selectedId : (focus?.id ?? null)
 
 /** The name inside a circle on the map: first name and surname initial. */
 function mapLabel(name = '') {
@@ -83,6 +89,11 @@ function applyHighlight(sigma, id, highlightedRef) {
   }
 }
 
+/** On a large map zoomed right out, the people are behind the circles. */
+function behindCircles(sigma, onMap) {
+  return onMap && sigma.getGraph().order > MAP_LIMIT && PERSON_UNITS * pixelsPerUnit(sigma) < PEOPLE_PX
+}
+
 /**
  * Put the selection ring on the selected node, and show the member card. The
  * ring is plain HTML on top of the canvas, repositioned after every render so
@@ -101,7 +112,8 @@ function placeOverlay(sigma, { card, ring }, id) {
   const a = graph.getNodeAttributes(id)
   const p = sigma.graphToViewport({ x: a.x, y: a.y })
   // node radius on screen + ring gap
-  const radius = sigma.scaleSize(a.size + SELECTED_GROWTH * (a.grow ?? 1)) + 3
+  const growth = SELECTED_GROWTH + (a.isAncestor ? ANCESTOR_GROWTH : 0)
+  const radius = sigma.scaleSize(a.size * (a.central ? CENTRAL_SCALE : 1) + growth * (a.grow ?? 1)) + 3
   ring.style.display = 'block'
   ring.style.width = ring.style.height = `${radius * 2}px`
   ring.style.transform = `translate(${p.x - radius}px, ${p.y - radius}px)`
@@ -136,6 +148,7 @@ export default function TreeGraph({
   const [sigmaInstance, setSigmaInstance] = useState(null) // for the overlays
   const [bubbles, setBubbles] = useState(null) // {data, map} of a large tree
   const [mapped, setMapped] = useState(null) // the data whose map has been laid out
+  const [overview, setOverview] = useState(false) // are the map's circles up?
   const mapRef = useRef(false) // is the map on screen?
   const viewKeyRef = useRef(null) // where the map's zoom and place are saved
   const containerRef = useRef(null)
@@ -191,7 +204,7 @@ export default function TreeGraph({
           {
             borderColor: { attribute: 'borderColor', defaultValue: CLEAR },
             size: (a, s) =>
-              a.size +
+              a.size * (a.central ? CENTRAL_SCALE : 1) +
               (a.grow ?? 1) *
                 ((s.isHighlighted ? SELECTED_GROWTH : s.isHovered ? 2 : 0) +
                   (a.isAncestor ? ANCESTOR_GROWTH : 0)),
@@ -239,11 +252,7 @@ export default function TreeGraph({
         // storage full or blocked: the next visit shows the whole tree
       }
     })
-    // on a large map zoomed right out, the people are behind the circles
-    const hidden = () =>
-      mapRef.current &&
-      sigma.getGraph().order > MAP_LIMIT &&
-      PERSON_UNITS * pixelsPerUnit(sigma) < PEOPLE_PX
+    const hidden = () => behindCircles(sigma, mapRef.current)
     sigma.on('clickNode', ({ node }) => {
       if (hidden()) return
       // a junction stands for a couple: offer to add their child
@@ -265,7 +274,8 @@ export default function TreeGraph({
     const pointer = (on) => () => (containerRef.current.style.cursor = on ? 'pointer' : '')
     sigma.on('enterEdge', pointer(true))
     sigma.on('leaveEdge', pointer(false))
-    sigma.on('afterRender', () => placeOverlay(sigma, overlayRefs(), selectedRef.current))
+    // behind the circles, the selection is kept but its ring and card are not shown
+    sigma.on('afterRender', () => placeOverlay(sigma, overlayRefs(), hidden() ? null : selectedRef.current))
     // (selection is cleared by clicking empty canvas; clicks on the card never reach Sigma)
     sigmaRef.current = sigma
     setSigmaInstance(sigma)
@@ -326,7 +336,7 @@ export default function TreeGraph({
       tokensRef.current,
       pathRef.current,
       focus?.lineage,
-      focus?.id ?? (onMap ? selectedRef.current : null),
+      centreOf(graph, selectedRef.current, focus),
     )
     sigma.setGraph(graph)
     // A graph of one person has a zero-size bounding box, which Sigma cannot map
@@ -426,18 +436,19 @@ export default function TreeGraph({
   useEffect(() => {
     const sigma = sigmaRef.current
     if (!sigma) return
-    // on the map, the selected person's close family stands out
-    const centre = focus?.id ?? (mapRef.current ? selectedId : null)
+    // the central person's close family stands out
+    const centre = centreOf(sigma.getGraph(), selectedId, focus)
     applyTheme(sigma.getGraph(), tokens, path, focus?.lineage, centre)
     sigma.refresh()
   }, [tokens, path, focus, selectedId])
 
   // The card's size changes when its content loads, so re-place it after every render.
   useEffect(() => {
+    const sigma = sigmaRef.current
     placeOverlay(
-      sigmaRef.current,
+      sigma,
       { card: cardRef.current, ring: ringRef.current },
-      selectedRef.current,
+      sigma && behindCircles(sigma, mapRef.current) ? null : selectedRef.current,
     )
   })
 
@@ -477,7 +488,7 @@ export default function TreeGraph({
               path={path}
               names={names}
               search={search}
-              onClear={() => onSelect(null)}
+              onOverview={setOverview}
             />
           )}
           {mapped !== data && data?.nodes.length > MAP_LIMIT && (
@@ -499,11 +510,13 @@ export default function TreeGraph({
           onClear={() => onSelect(null)}
         />
       )}
-      {/* selection ring: ink outline around the selected person */}
+      {/* a large tree's focus bar has the bottom left */}
+      {(selectedId || focus) && !path && !overview && <KinLegend atTop={Boolean(focus)} />}
+      {/* selection ring and halo around the selected person */}
       <div
         ref={ringRef}
         style={{ display: 'none' }}
-        className="pointer-events-none absolute top-0 left-0 rounded-full border-[2.5px] border-ink"
+        className="pointer-events-none absolute top-0 left-0 rounded-full border-4 border-accent ring-[6px] ring-accent/25"
       />
       {/* the card for the selected person (passed in as children). It stays at the
           right of the canvas, under the add-member button, whichever person is selected. */}

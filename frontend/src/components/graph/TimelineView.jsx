@@ -303,6 +303,20 @@ export default function TimelineView({ data, details, selectedId, onSelect, path
               </g>
             ))}
             {/* the relationship path goes on top, so no other line cuts across it */}
+            {lines
+              .filter(({ f }) => path?.marriage?.every((id) => f.parentIds.includes(id)))
+              .flatMap(({ f, parents }) =>
+                parents.map((line) => (
+                  <path
+                    key={`wed:${f.key}:${line.id}`}
+                    d={line.d}
+                    fill="none"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    className="stroke-path"
+                  />
+                )),
+              )}
             {lines.flatMap(({ f, parents, children: kids }) => {
               const lit = kids.filter((k) => f.parentIds.some((p) => pathEdges.has(`${p}>${k.childId}`)))
               if (!lit.length) return []
