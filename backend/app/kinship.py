@@ -211,6 +211,13 @@ def specific_label(label: str, person: dict) -> str:
     return prefix + dash + (male if gender == "male" else female)
 
 
+def marriage_label(person: dict, divorced: bool) -> str:
+    """What this person is to someone they married: 'husband', 'wife' or
+    'spouse' by their stored gender, with 'former ' if they divorced."""
+    word = {"male": "husband", "female": "wife"}.get(person.get("gender"), "spouse")
+    return f"former {word}" if divorced else word
+
+
 def merge_couples(paths: list[dict], married: set[frozenset[str]]) -> list[dict]:
     """Merge paths through two married ancestors into one path through the
     couple: two grandparents who are married are one connection, not two.

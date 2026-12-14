@@ -66,7 +66,7 @@ export default function RelationshipPanel({ treeId, people, initialA, selectedId
   else if (current) {
     status = paths.length
       ? `${paths.length} ${paths.length === 1 ? 'path' : 'paths'}. Labels say what ${nameOf(b)} is to ${nameOf(a)}.`
-      : 'No common ancestor found.'
+      : 'No common ancestor or marriage between them.'
   }
 
   return (

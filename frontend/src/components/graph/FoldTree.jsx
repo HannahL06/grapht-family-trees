@@ -170,6 +170,7 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
   const ends = useMemo(() => new Set(path?.ends ?? []), [path])
   const pathEdges = useMemo(() => new Set((path?.edges ?? []).map(([p, c]) => `${p}>${c}`)), [path])
   const onPath = (parentIds, childId) => parentIds.some((id) => pathEdges.has(`${id}>${childId}`))
+  const wed = (ids) => Boolean(path?.marriage?.every((id) => ids.includes(id)))
 
   const centred = (unit) => ({ x: width / 2 - unit.x - unit.w / 2, y: TOP, k: 1 })
   const view = pan ?? (layout ? centred(layout.units[0]) : { x: 0, y: TOP, k: 1 })
@@ -438,9 +439,18 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
               .map((c) => (
                 <PathLine key={c.key} d={c.d} />
               ))}
+            {layout.crosses
+              .filter((c) => c.kind === 'marriage' && wed(c.people))
+              .map((c) => (
+                <PathLine key={c.key} d={c.d} />
+              ))}
             {layout.marriages.map((m) => (
-              <g key={m.key} opacity={m.divorced ? 0.65 : 1}>
-                <path d={`M${m.x1} ${m.y}H${m.x2}`} fill="none" strokeWidth="1.5" className="stroke-married" />
+              <g key={m.key} opacity={m.divorced && !wed(m.ids) ? 0.65 : 1}>
+                {wed(m.ids) ? (
+                  <PathLine d={`M${m.x1} ${m.y}H${m.x2}`} />
+                ) : (
+                  <path d={`M${m.x1} ${m.y}H${m.x2}`} fill="none" strokeWidth="1.5" className="stroke-married" />
+                )}
                 <text x={m.labelX} y={m.y - 5} textAnchor="middle" className="fill-muted text-[11px]">
                   {m.year}
                 </text>

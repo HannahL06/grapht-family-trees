@@ -172,7 +172,7 @@ export default function DensityMap({ sigma, selectedId, path, names, search, onO
 
   const graph = sigma.getGraph()
   const screen = (id) => graph.hasNode(id) && sigma.graphToViewport(graph.getNodeAttributes(id))
-  const pathLines = (path?.edges ?? [])
+  const pathLines = [...(path?.edges ?? []), ...(path?.marriage ? [path.marriage] : [])]
     .map(([from, to]) => ({ key: `${from}>${to}`, a: screen(from), b: screen(to) }))
     .filter((l) => l.a && l.b)
 

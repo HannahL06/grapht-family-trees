@@ -6,6 +6,7 @@ from app.kinship import (
     Ancestors,
     classify_relationship,
     find_common_ancestors,
+    marriage_label,
     merge_couples,
     specific_label,
     trace_route,
@@ -110,6 +111,16 @@ def _married_pairs(tree_id: str, person_ids: set[str]) -> set[frozenset[str]]:
     return {frozenset((row["a"], row["b"])) for row in rows}
 
 
+def _marriage(tree_id: str, person_a: str, person_b: str) -> dict | None:
+    """The marriage between these two, as {divorced}, or None."""
+    rows = read_query(
+        "MATCH (:Person {tree_id: $tree_id, id: $a})-[r:MARRIED_TO]-(:Person {tree_id: $tree_id, id: $b}) "
+        "RETURN coalesce(r.divorced, false) AS divorced LIMIT 1",
+        {"tree_id": tree_id, "a": person_a, "b": person_b},
+    )
+    return rows[0] if rows else None
+
+
 @router.get("/trees/{tree_id}/relationship-path")
 def get_relationship_path(tree_id: str, person_a: str, person_b: str):
     """How person B is related to person A (Task 3.4). One result per
@@ -120,11 +131,16 @@ def get_relationship_path(tree_id: str, person_a: str, person_b: str):
     the ancestor is that person), how many routes connect them through that
     ancestor, and the [parent_id, child_id] edges to highlight in the graph.
 
+    When A and B are married to each other (or were), that comes first, as a
+    path with no ancestors or edges, `marriage: [person_a, person_b]` and both
+    depths 0. Other marriages are never part of a path.
+
     Returns an object rather than a bare list so fields can be added later
     without breaking callers: {person_a, person_b, paths}. `paths` is empty
-    when the two have no common ancestor within MAX_GENERATIONS. Five queries
-    in all: the pair check, two APOC climbs, the ancestor names and the
-    marriages between ancestors; the rest runs in memory. Each path has
+    when the two have no common ancestor within MAX_GENERATIONS and never married.
+    Six queries
+    in all: the pair check, two APOC climbs, the ancestor names, the
+    marriages between ancestors and the one between the pair; the rest runs in memory. Each path has
     `ancestors`: [{id, name}], one entry, or two for a couple."""
     if person_a == person_b:
         raise HTTPException(status_code=400, detail="Choose two different people")
@@ -156,6 +172,18 @@ def get_relationship_path(tree_id: str, person_a: str, person_b: str):
     for path in paths:
         path["ancestors"] = [{"id": i, "name": names.get(i)} for i in path.pop("ancestor_ids")]
         del path["ancestor_id"]
+
+    marriage = _marriage(tree_id, person_a, person_b)
+    if marriage:
+        paths.insert(0, {
+            "label": marriage_label(people[person_b], marriage["divorced"]),
+            "depth_a": 0,
+            "depth_b": 0,
+            "route_count": 1,
+            "edges": [],
+            "ancestors": [],
+            "marriage": [person_a, person_b],
+        })
 
     return {
         "person_a": {"id": person_a, "name": people[person_a]["name"]},

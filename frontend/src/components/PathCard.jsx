@@ -12,8 +12,9 @@ function side(depth) {
  * the right, the common ancestor (the big dot) between them. A long chain is
  * shortened to its first and last dot with a dotted stretch between.
  */
-function PathGlyph({ depthA, depthB, selected }) {
-  const dots = [...side(depthA), 'ancestor', ...side(depthB)]
+function PathGlyph({ depthA, depthB, married, selected }) {
+  // a marriage is just the two people; otherwise they meet at the ancestor
+  const dots = married ? ['person', 'person'] : [...side(depthA), 'ancestor', ...side(depthB)]
   const left = 12
   const right = 208
   const x = (i) => (dots.length === 1 ? 110 : left + ((right - left) * i) / (dots.length - 1))
@@ -62,6 +63,7 @@ function ancestorNames(ancestors) {
 
 /** The small grey line beside the label: "through Cora", "direct line", "2 ways". */
 function caption(path) {
+  if (path.marriage) return 'by marriage'
   const parts = [path.depth_a === 0 || path.depth_b === 0 ? 'direct line' : `through ${ancestorNames(path.ancestors)}`]
   if (path.route_count > 1) parts.push(`${path.route_count} ways`)
   return parts.join(', ')
@@ -86,7 +88,7 @@ export default function PathCard({ path, selected, onClick }) {
       <span className="block font-display text-2xl leading-tight font-medium">{path.label}</span>
       <span className="mt-1 block text-[13px] text-muted">{caption(path)}</span>
       <span className="mt-2.5 block border-t border-rule pt-1.5">
-        <PathGlyph depthA={path.depth_a} depthB={path.depth_b} selected={selected} />
+        <PathGlyph depthA={path.depth_a} depthB={path.depth_b} married={Boolean(path.marriage)} selected={selected} />
       </span>
     </button>
   )
