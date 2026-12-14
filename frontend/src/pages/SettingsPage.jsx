@@ -56,6 +56,7 @@ export default function SettingsPage() {
         <EditableSetting
           label="Name"
           autoComplete="name"
+          maxLength={100}
           value={me?.name}
           onSave={async (name) => setMe(await updateMe({ name }))}
         />
@@ -64,7 +65,8 @@ export default function SettingsPage() {
           type="email"
           autoComplete="email"
           value={me?.email}
-          onSave={async (email) => setMe(await updateMe({ email }))}
+          needsPassword
+          onSave={async (email, password) => setMe(await updateMe({ email, password }))}
         />
         <Setting label="Password" hint={passwordChanged ? 'Your password was changed.' : undefined}>
           <Button

@@ -57,6 +57,8 @@ function MarriageFields({ title, value, onChange }) {
       <TextField
         label="Marriage year (optional)"
         type="number"
+        min={1}
+        max={2100}
         value={value.year}
         onChange={(e) => set({ year: e.target.value })}
       />
@@ -73,6 +75,8 @@ function MarriageFields({ title, value, onChange }) {
         <TextField
           label="Divorce year (optional)"
           type="number"
+          min={1}
+          max={2100}
           value={value.divorceYear}
           onChange={(e) => set({ divorceYear: e.target.value })}
         />
@@ -229,7 +233,8 @@ export default function MemberFormDialog({
             label="Name"
             className="min-w-0 flex-1"
             required
-            autoFocus
+            data-autofocus
+            maxLength={200}
             value={form.name}
             onChange={set('name')}
           />
@@ -260,19 +265,24 @@ export default function MemberFormDialog({
           <TextField
             label="Born (year)"
             type="number"
+            min={1}
+            max={2100}
             value={form.birth_year}
             onChange={set('birth_year')}
           />
           <TextField
             label="Died (year)"
             type="number"
+            min={1}
+            max={2100}
             value={form.death_year}
             onChange={set('death_year')}
           />
         </div>
-        <TextField label="Birthplace" value={form.birth_place} onChange={set('birth_place')} />
+        <TextField label="Birthplace" maxLength={200} value={form.birth_place} onChange={set('birth_place')} />
         <TextArea
           label="Notes"
+          maxLength={5000}
           className="sm:col-span-2"
           value={form.notes}
           onChange={set('notes')}
