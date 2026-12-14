@@ -3,13 +3,15 @@ import { errorMessage } from '../api/auth'
 import { Button, TextField } from './ui'
 
 /** A settings row that shows a value and can switch to editing it in place. */
-export default function EditableSetting({ label, value, onSave, ...inputProps }) {
+export default function EditableSetting({ label, value, onSave, needsPassword = false, ...inputProps }) {
   const [draft, setDraft] = useState(null) // null = not editing
   const [error, setError] = useState('')
+  const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
 
   function stopEditing() {
     setDraft(null)
+    setPassword('')
     setError('')
   }
 
@@ -18,7 +20,7 @@ export default function EditableSetting({ label, value, onSave, ...inputProps })
     setBusy(true)
     setError('')
     try {
-      await onSave(draft)
+      await onSave(draft, password)
       stopEditing()
     } catch (err) {
       setError(errorMessage(err))
@@ -54,6 +56,17 @@ export default function EditableSetting({ label, value, onSave, ...inputProps })
             onChange={(e) => setDraft(e.target.value)}
             {...inputProps}
           />
+          {needsPassword && (
+            <TextField
+              label="Current password"
+              type="password"
+              autoComplete="current-password"
+              className="min-w-48 flex-1"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          )}
           <Button type="submit" disabled={busy}>
             {busy ? 'Saving…' : 'Save'}
           </Button>

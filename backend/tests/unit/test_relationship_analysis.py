@@ -461,3 +461,20 @@ def test_each_path_merges_at_most_once_and_order_is_kept():
     married = {frozenset({"Ada", "Bram"}), frozenset({"Ada", "Cy"})}
     merged = kinship.merge_couples(paths, married)
     assert [p["ancestor_ids"] for p in merged] == [["Ada", "Bram"], ["Zed"], ["Cy"]]
+
+
+# --- marriage_label: what person B is to the person they married ------------
+
+
+@pytest.mark.parametrize(
+    ("gender", "divorced", "expected"),
+    [
+        ("male", False, "husband"),
+        ("female", False, "wife"),
+        (None, False, "spouse"),
+        ("female", True, "former wife"),
+        ("", True, "former spouse"),
+    ],
+)
+def test_marriage_label(gender, divorced, expected):
+    assert kinship.marriage_label({"gender": gender}, divorced) == expected

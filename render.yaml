@@ -62,6 +62,18 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 22
+    # Sent with every page: don't guess file types, don't let other sites put
+    # the app in a frame, and don't pass full page addresses to other sites.
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
     routes:
       # API calls go to the backend service. If Render gives the backend a
       # different address (for example because the name is taken), change it here.

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from app.core.db import Run, read_query, run_in_transaction, run_query
 from app.core.dependencies import require_tree_access
+from app.people import Year
 from app.relationship_analysis import get_ancestors
 from app.trees import touch_tree
 
@@ -27,20 +28,20 @@ class RelationshipCreate(BaseModel):
     person_b_id: str
     type: RelationshipType
     # The three fields below only apply to MARRIED_TO (rejected on PARENT_OF).
-    marriage_year: int | None = None
+    marriage_year: Year | None = None
     # A divorced marriage is a past one; the UI shows it faded. Giving a
     # divorce_year implies divorced; divorced=false with a year is a 400.
     divorced: bool = False
-    divorce_year: int | None = None
+    divorce_year: Year | None = None
 
 
 class RelationshipUpdate(BaseModel):
     # Only fields that are actually sent are changed. marriage_year and
     # divorce_year: null clears them. divorced: null means "no change";
     # false also clears divorce_year.
-    marriage_year: int | None = None
+    marriage_year: Year | None = None
     divorced: bool | None = None
-    divorce_year: int | None = None
+    divorce_year: Year | None = None
 
 
 class RelationshipResponse(BaseModel):

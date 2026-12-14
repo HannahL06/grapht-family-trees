@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { byNameThenBirth, personLabel } from '../graph/personLabel'
 import { Button, CloseIcon, PillToggle, SearchIcon } from './ui'
 
 // Most matches listed at once; type more to narrow it down.
@@ -6,7 +7,7 @@ const MAX_RESULTS = 50
 
 /**
  * Search: a button that expands into a field with a results list under it.
- * Searches `people` ({id, name}, the tree page already has everyone from the
+ * Searches `people` ({id, name, birth_year}, the tree page already has everyone from the
  * graph), so results appear as you type with no request to the server.
  * `onQuery` hears what is typed, so the large-tree bubble map can light up the
  * matches; Enter puts the list away to see them (`hint` says so).
@@ -28,7 +29,7 @@ function PersonSearch({ people, onPick, onQuery, hint }) {
     if (!text) return []
     return people
       .filter((p) => p.name.toLowerCase().includes(text))
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort(byNameThenBirth)
       .slice(0, MAX_RESULTS)
   }, [people, query])
 
@@ -86,7 +87,7 @@ function PersonSearch({ people, onPick, onQuery, hint }) {
               }}
               className="min-h-[34px] cursor-pointer rounded-lg bg-transparent px-2.5 text-left text-sm text-ink hover:bg-hover"
             >
-              {p.name}
+              {personLabel(p)}
             </button>
           ))}
           {results.length === 0 && <p className="px-2.5 py-2 text-sm text-muted">No matches</p>}

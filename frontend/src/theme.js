@@ -58,6 +58,12 @@ export function readTokens() {
     accent: get('--accent'),
     path: get('--path'),
     onPath: get('--on-path'),
+    kin: {
+      parent: get('--kin-parent'),
+      sibling: get('--kin-sibling'),
+      child: get('--kin-child'),
+      spouse: get('--kin-spouse'),
+    },
     onNode: get('--on-node'),
     onAccent: get('--on-accent'),
     muted: get('--muted'),

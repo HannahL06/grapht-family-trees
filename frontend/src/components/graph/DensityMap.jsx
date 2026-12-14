@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MAX_PERSON_PX, pixelsPerUnit } from '../../graph/map'
+import { pixelsPerUnit } from '../../graph/map'
 import { PERSON_UNITS } from '../../graph/mapLayout'
 
 /** Below this radius (px) people are too small to read: circles stand in for them. */
-export const PEOPLE_PX = 9
+export const PEOPLE_PX = 4
+// Clicking a circle or picking someone lands with people this big (radius, px):
+// big enough for their names, small enough to see the family around them.
+const LANDING_PX = { min: 15, max: 18 }
 const CELL_PX = 58 // one circle for every patch of screen about this wide
 
 /** Re-render whenever the camera moves or the canvas is resized. */
@@ -74,7 +77,7 @@ function describe(sigma, ids, names) {
  * crowd of people drawn as one circle where they stand, bigger and bluer the
  * more there are. Zooming in (or clicking a circle) brings the people back.
  */
-export default function DensityMap({ sigma, selectedId, path, names, search, onClear }) {
+export default function DensityMap({ sigma, selectedId, path, names, search, onOverview }) {
   const tick = useCamera(sigma)
   const lastWheel = useRef(0)
   const [hovered, setHovered] = useState(null)
@@ -107,7 +110,7 @@ export default function DensityMap({ sigma, selectedId, path, names, search, onC
       (width * 0.7) / Math.max(1, right - left),
       (height * 0.65) / Math.max(1, high - low),
     )
-    const want = Math.min(MAX_PERSON_PX, Math.max(PEOPLE_PX * 1.6, PERSON_UNITS * fits)) / PERSON_UNITS
+    const want = Math.min(LANDING_PX.max, Math.max(LANDING_PX.min, PERSON_UNITS * fits)) / PERSON_UNITS
     const camera = sigma.getCamera()
     const centre = sigma.graphToViewport({ x: (left + right) / 2, y: (low + high) / 2 })
     const at = sigma.viewportToFramedGraph(centre)
@@ -128,12 +131,11 @@ export default function DensityMap({ sigma, selectedId, path, names, search, onC
     // only when the selection changes, not as the camera moves
   }, [sigma, selectedId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // zooming out to the circles puts the selected person's card away
-  const wasClose = useRef(false)
+  // the selection is kept while the circles are up; only its legend is put away
   useEffect(() => {
-    if (selectedId && wasClose.current && overview) onClear()
-    wasClose.current = !overview
-  }, [overview]) // eslint-disable-line react-hooks/exhaustive-deps
+    onOverview(overview)
+    return () => onOverview(false)
+  }, [overview, onOverview])
 
   if (!overview) return null
 
@@ -170,7 +172,7 @@ export default function DensityMap({ sigma, selectedId, path, names, search, onC
 
   const graph = sigma.getGraph()
   const screen = (id) => graph.hasNode(id) && sigma.graphToViewport(graph.getNodeAttributes(id))
-  const pathLines = (path?.edges ?? [])
+  const pathLines = [...(path?.edges ?? []), ...(path?.marriage ? [path.marriage] : [])]
     .map(([from, to]) => ({ key: `${from}>${to}`, a: screen(from), b: screen(to) }))
     .filter((l) => l.a && l.b)
 

@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
  * Modal built on the native <dialog>: the browser handles focus trapping,
  * Escape and the backdrop. Mount it to open; `onClose` runs on Escape,
  * a backdrop click, or when the caller unmounts it. `wide` is for forms with
- * two columns.
+ * two columns. The field marked `data-autofocus` gets the cursor on opening.
  */
 export default function Dialog({ title, onClose, wide = false, children }) {
   const ref = useRef(null)
@@ -12,6 +12,8 @@ export default function Dialog({ title, onClose, wide = false, children }) {
   useEffect(() => {
     const dialog = ref.current
     if (!dialog.open) dialog.showModal()
+    // showModal focuses the first field, whatever React's autoFocus did
+    dialog.querySelector('[data-autofocus]')?.focus()
   }, [])
 
   return (

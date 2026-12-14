@@ -88,7 +88,11 @@ const PATH_EDGE_SIZE = 4
 const DISTANT = 0.35 // opacity of people far from the focused person
 const DIVORCED = 0.65 // faded, but still not mistaken for a parent line
 
-/** The focused person, their parents, siblings, partners and children, and the way back. */
+/**
+ * The focused person, their parents, siblings, partners and children, and the
+ * way back: id -> 'parent' | 'child' | 'spouse' | 'sibling' (null for the person
+ * and the way back). Someone who is two of these gets the first in that order.
+ */
 function closeFamily(graph, id, lineage) {
   const parents = new Map() // child -> Set of parents
   const children = new Map() // parent -> Set of children
@@ -103,14 +107,15 @@ function closeFamily(graph, id, lineage) {
     if (a.couple?.includes(id)) a.couple.forEach((p) => partners.add(p))
   })
   const own = [...(parents.get(id) ?? [])]
-  return new Set([
-    id,
-    ...lineage,
-    ...own,
-    ...own.flatMap((p) => [...(children.get(p) ?? [])]),
-    ...(children.get(id) ?? []),
-    ...partners,
-  ])
+  const kin = new Map([id, ...lineage].map((p) => [p, null]))
+  const mark = (ids, kind) => {
+    for (const p of ids) if (p !== id && !kin.get(p)) kin.set(p, kind)
+  }
+  mark(own, 'parent')
+  mark(children.get(id) ?? [], 'child')
+  mark(partners, 'spouse')
+  mark(own.flatMap((p) => [...(children.get(p) ?? [])]), 'sibling')
+  return kin
 }
 
 /**
@@ -123,13 +128,15 @@ function closeFamily(graph, id, lineage) {
  * edges: [[parent_id, child_id], ...], ends: [id, id]}. Its edges are drawn thick in the
  * path color, the two people asked about are filled with it, its common ancestor (both, for a couple) gets an ink outline
  * and a bigger circle,
- * and everyone and everything else is faded.
+ * and everyone and everything else is faded. A marriage path has no edges:
+ * `marriage: [id, id]` picks out the line joining that couple.
  *
  * `lineage` (optional) is a chain of person ids, the way back to the person the
  * view was centred on before; its links are drawn in the accent color. The
- * person the view is centred on now (`focusId`) is filled with the accent
- * color and bigger, as are the lines to their parents, partner and children;
- * everyone beyond their closest family (and siblings) is faded.
+ * central person (`focusId`) is filled with the ink color and marked `central`
+ * (drawn bigger), and the lines to their parents, partner and children are
+ * thick. Their closest family (and siblings) is filled by how each is related
+ * to them; everyone else is faded.
  */
 export function applyTheme(graph, tokens, path = null, lineage = [], focusId = null) {
   const trail = new Set()
@@ -138,7 +145,9 @@ export function applyTheme(graph, tokens, path = null, lineage = [], focusId = n
     trail.add(`${lineage[i]}>${lineage[i - 1]}`)
   }
   const pathEdges = new Set((path?.edges ?? []).map(([parent, child]) => `${parent}>${child}`))
-  const pathNodes = new Set((path?.edges ?? []).flat())
+  const pathNodes = new Set([...(path?.edges ?? []).flat(), ...(path?.marriage ?? [])])
+  // a marriage asked about is its own path: the line(s) joining that couple
+  const wed = (couple) => Boolean(couple && path?.marriage?.every((p) => couple.includes(p)))
   const ancestorIds = new Set((path?.ancestors ?? []).map((a) => a.id))
   const ends = new Set(path?.ends ?? [])
   const centred = !path && focusId && graph.hasNode(focusId) ? focusId : null
@@ -146,9 +155,10 @@ export function applyTheme(graph, tokens, path = null, lineage = [], focusId = n
   // edge sizes are scaled on a large map, where they grow with the zoom
   const scale = graph.getAttribute('lineScale') ?? 1
   const linksOf = (id) => graph.edges(id).flatMap((e) => graph.getEdgeAttribute(e, 'links'))
+  const marriedAt = (id) => graph.edges(id).some((e) => wed(graph.getEdgeAttribute(e, 'couple')))
   graph.forEachNode((id, a) => {
     if (a.junction) {
-      const onPath = linksOf(id).some((link) => pathEdges.has(link))
+      const onPath = linksOf(id).some((link) => pathEdges.has(link)) || marriedAt(id)
       const near = !close || a.parents.some((p) => close.has(p))
       graph.mergeNodeAttributes(id, {
         color: onPath ? tokens.path : tokens.married,
@@ -160,18 +170,20 @@ export function applyTheme(graph, tokens, path = null, lineage = [], focusId = n
     const b = a.shade === 'b'
     const isFocus = id === centred
     const isAncestor = ancestorIds.has(id) || isFocus
+    const kin = tokens.kin[close?.get(id)]
     graph.mergeNodeAttributes(id, {
-      color: ends.has(id) ? tokens.path : isFocus ? tokens.accent : b ? tokens.nodeB : tokens.nodeA,
-      labelColor: ends.has(id) ? tokens.onPath : isFocus ? tokens.onAccent : tokens.onNode,
+      color: ends.has(id) ? tokens.path : isFocus ? tokens.ink : (kin ?? (b ? tokens.nodeB : tokens.nodeA)),
+      labelColor: ends.has(id) ? tokens.onPath : isFocus ? tokens.page : tokens.onNode,
       // the darker outline
-      borderColor: isAncestor ? tokens.ink : pathNodes.has(id) ? tokens.path : b ? tokens.lineB : tokens.lineA,
+      borderColor: isAncestor ? tokens.ink : pathNodes.has(id) ? tokens.path : kin ? tokens.muted : b ? tokens.lineB : tokens.lineA,
       isAncestor,
+      central: isFocus,
       opacity: path && !pathNodes.has(id) ? FADED : close && !close.has(id) ? DISTANT : 1,
     })
   })
   graph.forEachEdge((id, a) => {
     const married = Boolean(a.couple) || a.relation === 'PARTNER'
-    const onPath = a.links.some((link) => pathEdges.has(link))
+    const onPath = a.links.some((link) => pathEdges.has(link)) || wed(a.couple)
     const own = a.links.some((link) => link.split('>').includes(centred)) || a.couple?.includes(centred)
     const strong =
       onPath || Boolean(centred && own) || (!path && a.links.some((link) => trail.has(link)))

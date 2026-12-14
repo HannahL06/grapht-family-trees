@@ -222,3 +222,13 @@ def test_tree_without_dates_still_loads(authed_client):
         assert tree["created_at"] is None and tree["updated_at"] is None
     finally:
         authed_client.delete(f"/api/trees/{tid}")
+
+
+def test_graph_nodes_include_birth_year(authed_client, tree_ids):
+    tid, _ = tree_ids
+    dated = authed_client.post(
+        f"/api/trees/{tid}/people", json={"name": "Dated", "birth_year": 1950}
+    ).json()["id"]
+    undated = add_person(authed_client, tid, "Undated")
+    nodes = authed_client.get(f"/api/trees/{tid}/graph").json()["nodes"]
+    assert {n["id"]: n["birth_year"] for n in nodes} == {dated: 1950, undated: None}

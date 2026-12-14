@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   buildFamily,
   findRoots,
   layoutFold,
   PERSON_H,
   PERSON_W,
+  revealPath,
   revealPerson,
 } from '../../graph/fold'
 
@@ -119,6 +120,8 @@ function FamilyUnit({ unit, selectedId, onPick, onToggle, pathIds, ends }) {
  * The Drop-down tree view (see graph/fold.js). The canvas is panned by dragging
  * or scrolling, and zoomed by pinching, Ctrl+scrolling or the buttons. Folding and unfolding never recenters: whatever was clicked
  * stays exactly where it is on screen.
+ * A relationship path unfolds whatever it needs and moves into view; dropping it
+ * puts the folding, position and zoom back.
  *  - data: { nodes, edges } from GET /trees/{id}/graph
  *  - details: the people list, for years
  *  - children: the selected person's card
@@ -132,6 +135,7 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
   const [up, setUp] = useState(NONE) // whose parents are shown above them
   const [width, setWidth] = useState(0)
   const [pan, setPan] = useState(null) // null until the first card is placed
+  const [rootPick, setRootPick] = useState(null) // {path, id}: a start chosen while a path shows
   const boxRef = useRef(null)
   const dragRef = useRef(null)
   // the person already brought into view (or picked by clicking their card)
@@ -145,14 +149,28 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
     else keys.add(rootId)
     return keys
   }, [open, rootId])
-  const layout = useMemo(
-    () => (family && rootId && width ? layoutFold(family, rootId, { open: openKeys, choice, width, up }) : null),
-    [family, rootId, openKeys, choice, width, up],
+  /** The layout for this folding, with whatever a relationship path needs unfolded too. */
+  const arrange = useCallback(
+    (nextOpen, nextChoice, nextUp) => {
+      const state = { open: nextOpen, choice: nextChoice, up: nextUp, width }
+      const picked = path && rootPick?.path === path
+      const shown = path
+        ? revealPath(family, roots, picked ? rootPick.id : rootId, path, state, picked)
+        : { ...state, rootId }
+      return { ...layoutFold(family, shown.rootId, shown), rootId: shown.rootId }
+    },
+    [family, roots, rootId, width, path, rootPick],
   )
+  const layout = useMemo(
+    () => (family && rootId && width ? arrange(openKeys, choice, up) : null),
+    [arrange, family, rootId, width, openKeys, choice, up],
+  )
+  const shownRootId = layout?.rootId ?? rootId
   const pathIds = useMemo(() => new Set(path?.edges.flat() ?? []), [path])
   const ends = useMemo(() => new Set(path?.ends ?? []), [path])
   const pathEdges = useMemo(() => new Set((path?.edges ?? []).map(([p, c]) => `${p}>${c}`)), [path])
   const onPath = (parentIds, childId) => parentIds.some((id) => pathEdges.has(`${id}>${childId}`))
+  const wed = (ids) => Boolean(path?.marriage?.every((id) => ids.includes(id)))
 
   const centred = (unit) => ({ x: width / 2 - unit.x - unit.w / 2, y: TOP, k: 1 })
   const view = pan ?? (layout ? centred(layout.units[0]) : { x: 0, y: TOP, k: 1 })
@@ -191,6 +209,40 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
       box.removeEventListener('wheel', wheel)
     }
   }, [])
+
+  // A new path is brought into view; without one, the view goes back.
+  const framedRef = useRef(null) // the path last framed
+  const beforeRef = useRef(null) // {pan} from before any path
+  useEffect(() => {
+    if (!path) {
+      framedRef.current = null
+      if (!beforeRef.current) return
+      setPan(beforeRef.current.pan)
+      beforeRef.current = null
+      shownRef.current = null // a selection the path had revealed stays revealed
+      return
+    }
+    if (!layout || framedRef.current === path) return
+    framedRef.current = path
+    beforeRef.current ??= { pan }
+    const wanted = new Set([...(path.ends ?? []), ...path.edges.flat()])
+    const spots = layout.units.flatMap((u) =>
+      u.members.filter((m) => wanted.has(m.id)).map((m) => ({ x: u.x + m.x, y: u.y })),
+    )
+    if (!spots.length) return
+    const left = Math.min(...spots.map((s) => s.x))
+    const top = Math.min(...spots.map((s) => s.y))
+    const w = Math.max(...spots.map((s) => s.x)) + PERSON_W - left
+    const h = Math.max(...spots.map((s) => s.y)) + PERSON_H - top
+    const box = boxRef.current
+    const room = Math.min((box.clientWidth - 64) / w, (box.clientHeight - TOP - 24) / h)
+    const k = Math.max(MIN_ZOOM, Math.min(viewRef.current.k, room))
+    setPan({
+      x: box.clientWidth / 2 - (left + w / 2) * k,
+      y: (box.clientHeight + TOP) / 2 - (top + h / 2) * k,
+      k,
+    })
+  }, [path, layout, pan])
 
   // Someone selected from outside (search, the Member page, a newly added
   // person): unfold down to them and bring them into view.
@@ -237,7 +289,7 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
     const before = find(layout)
     const keys = new Set(nextOpen)
     if (keys.has(`closed:${rootId}`)) keys.delete(rootId)
-    const after = find(layoutFold(family, rootId, { open: keys, choice: nextChoice, width, up: nextUp }))
+    const after = find(arrange(keys, nextChoice, nextUp))
     setOpen(nextOpen)
     setChoice(nextChoice)
     setUp(nextUp)
@@ -248,7 +300,8 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
   /** The parents' arrow: drop all their children down, or fold them away. */
   function toggle(key) {
     const next = new Set(openKeys)
-    if (next.has(key)) {
+    // what is on screen: a path may have opened it
+    if (layout.units.find((u) => u.key === key).open) {
       next.delete(key)
       if (key === rootId) next.add(`closed:${key}`)
     } else {
@@ -270,9 +323,10 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
   }
 
   /** Show or hide the parents of someone who married in. */
-  function toggleParents(key) {
+  function toggleParents(key, shown) {
     const next = new Set(up)
-    if (!next.delete(key)) next.add(key)
+    if (shown) next.delete(key)
+    else next.add(key)
     change((l) => l.ups.find((a) => a.key === key), openKeys, choice, next)
   }
 
@@ -283,6 +337,8 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
 
   function chooseRoot(id) {
     setChosenRoot(id)
+    setRootPick({ path, id })
+    beforeRef.current = null // the old position belongs to the other start
     setPan(null)
     onSelect(null)
   }
@@ -383,9 +439,18 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
               .map((c) => (
                 <PathLine key={c.key} d={c.d} />
               ))}
+            {layout.crosses
+              .filter((c) => c.kind === 'marriage' && wed(c.people))
+              .map((c) => (
+                <PathLine key={c.key} d={c.d} />
+              ))}
             {layout.marriages.map((m) => (
-              <g key={m.key} opacity={m.divorced ? 0.65 : 1}>
-                <path d={`M${m.x1} ${m.y}H${m.x2}`} fill="none" strokeWidth="1.5" className="stroke-married" />
+              <g key={m.key} opacity={m.divorced && !wed(m.ids) ? 0.65 : 1}>
+                {wed(m.ids) ? (
+                  <PathLine d={`M${m.x1} ${m.y}H${m.x2}`} />
+                ) : (
+                  <path d={`M${m.x1} ${m.y}H${m.x2}`} fill="none" strokeWidth="1.5" className="stroke-married" />
+                )}
                 <text x={m.labelX} y={m.y - 5} textAnchor="middle" className="fill-muted text-[11px]">
                   {m.year}
                 </text>
@@ -455,7 +520,7 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
                 aria-expanded={a.shown}
                 aria-label={label}
                 title={label}
-                onClick={() => toggleParents(a.key)}
+                onClick={() => toggleParents(a.key, a.shown)}
                 className="absolute flex h-5 w-7 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center bg-transparent text-muted hover:text-accent"
                 style={{ left: a.x, top: a.y }}
               >
@@ -494,7 +559,7 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
         <label data-overlay className="absolute top-3 left-3 z-10 flex items-center gap-2 rounded-xl bg-canvas p-1 pl-2 text-sm text-muted">
           Start from
           <select
-            value={rootId ?? ''}
+            value={shownRootId ?? ''}
             onChange={(e) => chooseRoot(e.target.value)}
             className="min-h-9 max-w-72 cursor-pointer rounded-lg border border-rule bg-card px-2 text-sm text-ink"
           >

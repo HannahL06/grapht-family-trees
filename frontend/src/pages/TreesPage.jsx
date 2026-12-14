@@ -121,6 +121,7 @@ function NewTreeCard({ onCreated }) {
         label="Tree name"
         autoFocus
         required
+        maxLength={100}
         value={name}
         onChange={(e) => setName(e.target.value)}
         className="w-full"

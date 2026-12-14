@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response, status
@@ -28,12 +29,16 @@ async def lifespan(app: FastAPI):
 # with no path rewriting. The docs move under /api for the same reason.
 API_PREFIX = "/api"
 
+# Render sets RENDER on its services: the API docs are for development only, so
+# the live site doesn't publish them.
+SHOW_DOCS = not os.getenv("RENDER")
+
 app = FastAPI(
     title="Grapht API",
     lifespan=lifespan,
-    docs_url=f"{API_PREFIX}/docs",
-    redoc_url=f"{API_PREFIX}/redoc",
-    openapi_url=f"{API_PREFIX}/openapi.json",
+    docs_url=f"{API_PREFIX}/docs" if SHOW_DOCS else None,
+    redoc_url=f"{API_PREFIX}/redoc" if SHOW_DOCS else None,
+    openapi_url=f"{API_PREFIX}/openapi.json" if SHOW_DOCS else None,
 )
 # Compress responses over 1 KB. The graph of a 10,000-person tree is ~2.5 MB of
 # repetitive JSON, which gzip shrinks several times over.

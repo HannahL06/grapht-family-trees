@@ -52,7 +52,10 @@ export default function TreeView() {
   const createdRef = useRef(null)
 
   // A large tree's Tree view draws only the people around one person.
-  const keep = useMemo(() => highlightedPath?.edges.flat() ?? [], [highlightedPath])
+  const keep = useMemo(
+    () => [...(highlightedPath?.edges.flat() ?? []), ...(highlightedPath?.marriage ?? [])],
+    [highlightedPath],
+  )
   const focus = useFocusWindow(graphData, { active: view === 'tree', keep })
   const names = useMemo(
     () => new Map((graphData?.nodes ?? []).map((n) => [n.id, n.name])),
