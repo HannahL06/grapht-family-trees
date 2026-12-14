@@ -15,6 +15,7 @@ import { useTokens } from '../../theme'
 import BubbleMap from './BubbleMap'
 import DensityMap, { PEOPLE_PX } from './DensityMap'
 import FocusChips from './FocusChips'
+import KinLegend from './KinLegend'
 import MapControls from './MapControls'
 import YearTags from './YearTags'
 
@@ -327,6 +328,7 @@ export default function TreeGraph({
       pathRef.current,
       focus?.lineage,
       focus?.id ?? (onMap ? selectedRef.current : null),
+      onMap,
     )
     sigma.setGraph(graph)
     // A graph of one person has a zero-size bounding box, which Sigma cannot map
@@ -393,6 +395,7 @@ export default function TreeGraph({
           pathRef.current,
           [],
           selectedRef.current,
+          true,
         )
         sigma.refresh()
         setMapped(data)
@@ -428,7 +431,7 @@ export default function TreeGraph({
     if (!sigma) return
     // on the map, the selected person's close family stands out
     const centre = focus?.id ?? (mapRef.current ? selectedId : null)
-    applyTheme(sigma.getGraph(), tokens, path, focus?.lineage, centre)
+    applyTheme(sigma.getGraph(), tokens, path, focus?.lineage, centre, mapRef.current)
     sigma.refresh()
   }, [tokens, path, focus, selectedId])
 
@@ -486,6 +489,7 @@ export default function TreeGraph({
             </p>
           )}
           <MapControls sigma={sigmaInstance} />
+          {selectedId && !path && <KinLegend />}
         </>
       )}
       {sigmaInstance && view === 'graph' && !USE_DENSITY_MAP && bubbles?.data === data && (

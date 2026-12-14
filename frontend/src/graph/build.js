@@ -88,7 +88,11 @@ const PATH_EDGE_SIZE = 4
 const DISTANT = 0.35 // opacity of people far from the focused person
 const DIVORCED = 0.65 // faded, but still not mistaken for a parent line
 
-/** The focused person, their parents, siblings, partners and children, and the way back. */
+/**
+ * The focused person, their parents, siblings, partners and children, and the
+ * way back: id -> 'parent' | 'child' | 'spouse' | 'sibling' (null for the person
+ * and the way back). Someone who is two of these gets the first in that order.
+ */
 function closeFamily(graph, id, lineage) {
   const parents = new Map() // child -> Set of parents
   const children = new Map() // parent -> Set of children
@@ -103,14 +107,15 @@ function closeFamily(graph, id, lineage) {
     if (a.couple?.includes(id)) a.couple.forEach((p) => partners.add(p))
   })
   const own = [...(parents.get(id) ?? [])]
-  return new Set([
-    id,
-    ...lineage,
-    ...own,
-    ...own.flatMap((p) => [...(children.get(p) ?? [])]),
-    ...(children.get(id) ?? []),
-    ...partners,
-  ])
+  const kin = new Map([id, ...lineage].map((p) => [p, null]))
+  const mark = (ids, kind) => {
+    for (const p of ids) if (p !== id && !kin.get(p)) kin.set(p, kind)
+  }
+  mark(own, 'parent')
+  mark(children.get(id) ?? [], 'child')
+  mark(partners, 'spouse')
+  mark(own.flatMap((p) => [...(children.get(p) ?? [])]), 'sibling')
+  return kin
 }
 
 /**
@@ -129,9 +134,10 @@ function closeFamily(graph, id, lineage) {
  * view was centred on before; its links are drawn in the accent color. The
  * person the view is centred on now (`focusId`) is filled with the accent
  * color and bigger, as are the lines to their parents, partner and children;
- * everyone beyond their closest family (and siblings) is faded.
+ * everyone beyond their closest family (and siblings) is faded. With
+ * `kinColors`, that family is filled by how they are related to `focusId`.
  */
-export function applyTheme(graph, tokens, path = null, lineage = [], focusId = null) {
+export function applyTheme(graph, tokens, path = null, lineage = [], focusId = null, kinColors = false) {
   const trail = new Set()
   for (let i = 1; i < lineage.length; i++) {
     trail.add(`${lineage[i - 1]}>${lineage[i]}`)
@@ -160,11 +166,12 @@ export function applyTheme(graph, tokens, path = null, lineage = [], focusId = n
     const b = a.shade === 'b'
     const isFocus = id === centred
     const isAncestor = ancestorIds.has(id) || isFocus
+    const kin = kinColors ? tokens.kin[close?.get(id)] : undefined
     graph.mergeNodeAttributes(id, {
-      color: ends.has(id) ? tokens.path : isFocus ? tokens.accent : b ? tokens.nodeB : tokens.nodeA,
+      color: ends.has(id) ? tokens.path : isFocus ? tokens.accent : (kin ?? (b ? tokens.nodeB : tokens.nodeA)),
       labelColor: ends.has(id) ? tokens.onPath : isFocus ? tokens.onAccent : tokens.onNode,
       // the darker outline
-      borderColor: isAncestor ? tokens.ink : pathNodes.has(id) ? tokens.path : b ? tokens.lineB : tokens.lineA,
+      borderColor: isAncestor ? tokens.ink : pathNodes.has(id) ? tokens.path : kin ? tokens.muted : b ? tokens.lineB : tokens.lineA,
       isAncestor,
       opacity: path && !pathNodes.has(id) ? FADED : close && !close.has(id) ? DISTANT : 1,
     })
