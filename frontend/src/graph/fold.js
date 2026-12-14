@@ -197,6 +197,120 @@ export function revealPerson(family, roots, preferredRoot, targetId) {
 }
 
 /**
+ * Like chainTo, but also down through step-children, who hang from the same box:
+ * that way everyone below an ancestor who married in can be reached.
+ */
+function chainThroughUnits(family, rootId, targetId) {
+  const from = new Map([[rootId, null]])
+  const queue = [rootId]
+  for (let head = 0; head < queue.length; head++) {
+    const id = queue[head]
+    const unit = [id, ...family.spouses.get(id).map((s) => s.id)]
+    if (unit.includes(targetId)) {
+      const chain = []
+      for (let at = id; at !== null; at = from.get(at)) chain.unshift(at)
+      return chain
+    }
+    for (const child of unit.flatMap((m) => family.children.get(m))) {
+      if (from.has(child)) continue
+      from.set(child, id)
+      queue.push(child)
+    }
+  }
+  return null
+}
+
+/** Whether a layout has a line from this parent to this child. */
+const hasLine = (layout, parent, child) =>
+  layout.links.some((l) => l.childId === child && l.parentIds.includes(parent)) ||
+  layout.crosses.some((c) => c.kind === 'parent' && c.people.at(-1) === child && c.people.includes(parent))
+
+/**
+ * What to unfold, on top of the user's own folding, so that a whole relationship
+ * path is on screen: {rootId, open, choice, up, width}, ready for layoutFold.
+ * The user's `state` is not changed, so dropping the path puts the tree back.
+ * In rows opened only for the path, the children who are not on it stay folded.
+ *  path: {ends: [id], edges: [[parentId, childId]]}
+ *  keepRoot: stay on `rootId` even if another start shows more of the path
+ */
+export function revealPath(family, roots, rootId, path, state, keepRoot = false) {
+  const ids = [...new Set([...(path.ends ?? []), ...path.edges.flat()])].filter((id) => family.people.has(id))
+  const count = (root) => ids.filter((id) => chainThroughUnits(family, root, id)).length
+  let start = rootId
+  if (!keepRoot) {
+    let most = count(rootId)
+    for (const { id } of roots) {
+      const found = count(id)
+      if (found > most) [start, most] = [id, found]
+    }
+  }
+
+  const complete = (layout) => {
+    const boxed = new Set(layout.units.flatMap((u) => u.members.map((m) => m.id)))
+    return ids.every((id) => boxed.has(id)) && path.edges.every(([p, c]) => hasLine(layout, p, c))
+  }
+  if (complete(layoutFold(family, start, state))) return { ...state, rootId: start }
+
+  const open = new Set()
+  const choice = new Map(state.choice)
+  const up = new Set(state.up)
+  const forced = new Set()
+  const show = (key) => {
+    forced.add(key)
+    choice.set(key, true)
+  }
+  const openUnit = (key) => {
+    open.add(key)
+    if (state.open.has(key)) return
+    const id = key.slice(key.lastIndexOf('/') + 1)
+    for (const member of [id, ...family.spouses.get(id).map((s) => s.id)]) {
+      for (const child of family.children.get(member)) {
+        const childKey = `${key}/${child}`
+        if (!forced.has(childKey) && state.choice.get(childKey) !== true) choice.set(childKey, false)
+      }
+    }
+  }
+  // the path's rows are opened first, so its people get their boxes there
+  const result = () => ({ ...state, rootId: start, open: new Set([...open, ...state.open]), choice, up })
+
+  for (const id of ids) {
+    const chain = chainThroughUnits(family, start, id)
+    if (!chain) continue
+    let key = chain[0]
+    for (const next of chain.slice(1)) {
+      openUnit(key)
+      key = `${key}/${next}`
+      show(key)
+    }
+  }
+
+  // Lines still missing: drop the child down from the parent's box, or else
+  // show the parents above the child's box (someone who married in).
+  for (let pass = 0; pass <= path.edges.length; pass++) {
+    const layout = layoutFold(family, start, result())
+    const unitOf = (id, test = () => true) => layout.units.find((u) => test(u) && u.members.some((m) => m.id === id))
+    let changed = false
+    for (const [parent, child] of path.edges) {
+      if (hasLine(layout, parent, child)) continue
+      const above = unitOf(parent, (u) => u.childCount > 0)
+      if (above && !forced.has(`${above.key}/${child}`)) {
+        openUnit(above.key)
+        show(`${above.key}/${child}`)
+        changed = true
+        continue
+      }
+      const below = unitOf(child)
+      if (below && !up.has(`${below.key}^${child}`)) {
+        up.add(`${below.key}^${child}`)
+        changed = true
+      }
+    }
+    if (!changed) break
+  }
+  return result()
+}
+
+/**
  * Where every visible box and line goes.
  *  open: Set of unit keys whose children are dropped down, in the order they
  *        were opened: whoever is drawn first keeps their place
