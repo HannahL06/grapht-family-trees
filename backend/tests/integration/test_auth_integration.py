@@ -191,7 +191,7 @@ def test_change_email_is_lowercased_and_replaces_the_old(client, register_user):
     email, headers = _signed_up(client, register_user)
     new = f"new-{uuid.uuid4()}@example.com"
 
-    r = client.patch("/api/me", json={"email": new.upper()}, headers=headers)
+    r = client.patch("/api/me", json={"email": new.upper(), "password": PASSWORD}, headers=headers)
 
     assert r.json()["email"] == new
     assert _login(client, new).status_code == 200
@@ -203,7 +203,7 @@ def test_change_email_to_a_taken_one_is_rejected(client, register_user):
     email, headers = _signed_up(client, register_user)
     taken, _ = _signed_up(client, register_user)
 
-    r = client.patch("/api/me", json={"email": taken}, headers=headers)
+    r = client.patch("/api/me", json={"email": taken, "password": PASSWORD}, headers=headers)
 
     assert r.status_code == 400
     assert client.get("/api/me", headers=headers).json()["email"] == email
@@ -231,3 +231,14 @@ def test_rejected_password_change_changes_nothing(client, register_user, body):
 
     assert client.post("/api/me/password", json=body, headers=headers).status_code == 400
     assert _login(client, email).status_code == 200
+
+
+@pytest.mark.parametrize("extra", [{}, {"password": "wrong"}])
+def test_change_email_needs_the_current_password(client, register_user, extra):
+    email, headers = _signed_up(client, register_user)
+    new = f"new-{uuid.uuid4()}@example.com"
+
+    r = client.patch("/api/me", json={"email": new, **extra}, headers=headers)
+
+    assert r.status_code == 400
+    assert client.get("/api/me", headers=headers).json()["email"] == email

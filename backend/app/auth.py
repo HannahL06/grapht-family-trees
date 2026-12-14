@@ -23,11 +23,11 @@ from app.core.security import (
 router = APIRouter()
 
 # One rule for every place a password is chosen (register and change).
-NewPassword = Annotated[str, Field(min_length=8)]
+NewPassword = Annotated[str, Field(min_length=8, max_length=128)]
 
 
 class UserCreate(BaseModel):
-    name: str
+    name: Annotated[str, Field(max_length=100)]
     email: EmailStr  # a malformed address is rejected with 422 before it reaches the database
     password: NewPassword
 
@@ -212,12 +212,22 @@ def delete_me(body: AccountDelete, current_user: dict = Depends(get_current_user
 
 class AccountUpdate(BaseModel):
     # Only the fields that are sent change.
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = None
     email: EmailStr | None = None
+    password: str | None = None  # the current one; needed to change the email
 
 
 @router.patch("/me", response_model=UserResponse)
 def update_me(body: AccountUpdate, current_user: dict = Depends(get_current_user)):
+    # The email is what logs you in, so a stolen session alone mustn't change it.
+    if body.email and body.email.lower() != current_user["email"]:
+        rows = read_query(
+            "MATCH (u:User {id: $user_id}) RETURN u.password_hash AS password_hash",
+            {"user_id": current_user["id"]},
+        )
+        # 400, not 401: a 401 would make the app treat the session as expired.
+        if not rows or not verify_password(body.password or "", rows[0]["password_hash"]):
+            raise HTTPException(status_code=400, detail="Current password is incorrect")
     params = {
         "user_id": current_user["id"],
         "name": body.name,

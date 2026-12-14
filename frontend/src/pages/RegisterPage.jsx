@@ -36,6 +36,7 @@ export default function RegisterPage() {
             label="Name"
             autoComplete="name"
             required
+            maxLength={100}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
@@ -53,6 +54,7 @@ export default function RegisterPage() {
             autoComplete="new-password"
             required
             minLength={8}
+            maxLength={128}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />

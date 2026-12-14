@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.db import Run, read_query, run_in_transaction, run_query
 from app.core.dependencies import get_current_user, require_tree_access
@@ -12,11 +12,11 @@ router = APIRouter()
 
 
 class TreeCreate(BaseModel):
-    name: str
+    name: str = Field(max_length=100)
 
 
 class TreeUpdate(BaseModel):
-    name: str | None = None
+    name: str | None = Field(default=None, max_length=100)
 
 
 class TreeResponse(BaseModel):

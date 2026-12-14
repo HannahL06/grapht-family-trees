@@ -44,6 +44,7 @@ export default function ChangePasswordDialog({ onChanged, onClose }) {
           autoComplete="new-password"
           required
           minLength={8}
+          maxLength={128}
           value={next}
           onChange={(e) => setNext(e.target.value)}
         />

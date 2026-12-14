@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, StringConstraints, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.core.db import read_query, run_query
 from app.core.dependencies import require_tree_access
@@ -18,16 +18,22 @@ Gender = Literal["male", "female"]
 
 # Required and never blank: surrounding spaces are trimmed, and what is left
 # must be at least one character, or the request is a 422.
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+# Upper limits on what is typed, so one request can't store a huge text or a
+# number the database can't hold. Responses don't check them.
+Year = Annotated[int, Field(ge=1, le=2100)]
+Place = Annotated[str, Field(max_length=200)]
+Notes = Annotated[str, Field(max_length=5000)]
 
 
 class PersonCreate(BaseModel):
     name: Name
     gender: Gender | None = None
-    birth_year: int | None = None
-    death_year: int | None = None
-    birth_place: str | None = None
-    notes: str | None = None
+    birth_year: Year | None = None
+    death_year: Year | None = None
+    birth_place: Place | None = None
+    notes: Notes | None = None
 
 
 class PersonUpdate(BaseModel):
@@ -35,10 +41,10 @@ class PersonUpdate(BaseModel):
     # always has a name (unlike the fields below, where null clears them).
     name: Name | None = None
     gender: Gender | None = None  # null clears it
-    birth_year: int | None = None
-    death_year: int | None = None
-    birth_place: str | None = None
-    notes: str | None = None
+    birth_year: Year | None = None
+    death_year: Year | None = None
+    birth_place: Place | None = None
+    notes: Notes | None = None
 
     # Runs only when name is sent (the default None is not validated), so
     # this catches exactly an explicit `"name": null`.
