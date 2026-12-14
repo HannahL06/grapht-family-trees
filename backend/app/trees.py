@@ -126,7 +126,7 @@ def get_graph(tree: dict = Depends(require_tree_access)):
     rows = read_query(
         "CALL () { "
         "  MATCH (p:Person {tree_id: $tree_id}) "
-        "  RETURN collect({id: p.id, name: p.name}) AS nodes "
+        "  RETURN collect({id: p.id, name: p.name, birth_year: p.birth_year}) AS nodes "
         "} "
         "CALL () { "
         "  MATCH (a:Person {tree_id: $tree_id})-[r]->(b:Person {tree_id: $tree_id}) "

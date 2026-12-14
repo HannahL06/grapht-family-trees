@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
+import { byNameThenBirth, personLabel } from '../graph/personLabel'
 
 // Most matches listed at once; type more to narrow it down.
 const MAX_RESULTS = 8
 
 /**
- * A text field that picks one person from `people` ({id, name}) as you type.
+ * A text field that picks one person from `people` ({id, name, birth_year}) as you type.
  * Shows the chosen person's name; click it and type to choose someone else.
  * Calls onChange(id) when a person is picked.
  */
@@ -18,7 +19,7 @@ export default function PersonPicker({ label, people, value, onChange }) {
     if (!text) return []
     return people
       .filter((p) => p.name.toLowerCase().includes(text))
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort(byNameThenBirth)
       .slice(0, MAX_RESULTS)
   }, [people, query])
 
@@ -27,7 +28,7 @@ export default function PersonPicker({ label, people, value, onChange }) {
       <input
         aria-label={label}
         placeholder={label}
-        value={open ? query : (chosen?.name ?? '')}
+        value={open ? query : chosen ? personLabel(chosen) : ''}
         onFocus={() => {
           setQuery('')
           setOpen(true)
@@ -50,7 +51,7 @@ export default function PersonPicker({ label, people, value, onChange }) {
               }}
               className="min-h-[34px] cursor-pointer rounded-lg bg-transparent px-2.5 text-left text-sm text-ink hover:bg-hover"
             >
-              {p.name}
+              {personLabel(p)}
             </button>
           ))}
           {results.length === 0 && <p className="px-2.5 py-2 text-sm text-muted">No matches</p>}
