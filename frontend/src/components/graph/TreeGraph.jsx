@@ -475,7 +475,7 @@ export default function TreeGraph({
       {sigmaInstance && view === 'graph' && !focus && (
         <>
           {people && <YearTags sigma={sigmaInstance} people={people} />}
-          {mapped === data && data.nodes.length > MAP_LIMIT && (
+          {mapped === data && data?.nodes.length > MAP_LIMIT && (
             <MapMarkers sigma={sigmaInstance} selectedId={selectedId} path={path} names={names} search={search} />
           )}
           {mapped !== data && data?.nodes.length > MAP_LIMIT && (
