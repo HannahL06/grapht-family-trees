@@ -508,7 +508,8 @@ export function layoutFold(family, rootId, { open, choice, width, up = new Set()
     else {
       const line = unit.childX - unit.w / 2
       pack(above.filter((b) => b.index < own), -Infinity, line - CLEAR)
-      pack(above.filter((b) => b.index > own), line + CLEAR, Infinity)
+      // the blood child's own parents (a path can ask for them) go right of the line
+      pack(above.filter((b) => b.index >= own), line + CLEAR, Infinity)
     }
 
     const half = Math.max(unit.w / 2, rowWidth / 2)
