@@ -37,6 +37,8 @@ export default function TreeView() {
   const [graphData, setGraphData] = useState(null)
   const [details, setDetails] = useState(null) // years, for Drop-down and Family
   const [selectedId, setSelectedId] = useState(() => searchParams.get('selected'))
+  // whose info card is open; selecting someone does not open it
+  const [infoId, setInfoId] = useState(() => searchParams.get('selected'))
   const [detail, setDetail] = useState(null)
   const [version, setVersion] = useState(0) // bump to reload the tree and the selected person
   const [calculatorOpen, setCalculatorOpen] = useState(false)
@@ -107,18 +109,30 @@ export default function TreeView() {
   // The selected person's data, once loaded (the card and the dialogs use it)
   const loaded = selectedId && detail?.person.id === selectedId ? detail : null
 
+  // one click: select (and drop any other person's card)
+  function select(id) {
+    setSelectedId(id)
+    if (id !== infoId) setInfoId(null)
+  }
+
+  // double click, search, or a newly added person: select and open their card
+  function open(id) {
+    setSelectedId(id)
+    setInfoId(id)
+  }
+
   function changeView(next) {
     setView(next)
     // a large tree's Tree view opens around whoever was selected
     if (next === 'tree' && focus.large && selectedId) focus.focusOn(selectedId)
     // the Family view opens on whoever was selected
-    if (next !== 'family') setSelectedId(null)
+    if (next !== 'family') select(null)
   }
 
   // Picked in the search box: select them, and bring them into view if the
   // Tree view is showing a window they are not in.
   function pickPerson(id) {
-    setSelectedId(id)
+    open(id)
     if (focus.window && !focus.window.data.nodes.some((n) => n.id === id)) focus.focusOn(id)
   }
 
@@ -160,7 +174,7 @@ export default function TreeView() {
 
   // The + button: add someone, optionally linked to a person picked in the form
   async function submitAdd(values) {
-    setSelectedId(await createAndLink(values, values.link))
+    open(await createAndLink(values, values.link))
   }
 
   // The card's buttons: add a relative of the selected person
@@ -201,12 +215,12 @@ export default function TreeView() {
     }
     createdRef.current = null
     setVersion((v) => v + 1)
-    setSelectedId(newId)
+    open(newId)
   }
 
   async function confirmDelete() {
     await deletePerson(treeId, selectedId)
-    setSelectedId(null)
+    select(null)
     setDetail(null)
     setVersion((v) => v + 1)
   }
@@ -235,7 +249,7 @@ export default function TreeView() {
     />
   )
 
-  const memberCard = loaded && (
+  const memberCard = loaded && infoId === selectedId && (
     <MemberCard
       person={loaded.person}
       relatives={loaded.relatives}
@@ -251,15 +265,16 @@ export default function TreeView() {
 
   return (
     <AppShell fill toolbar={toolbar}>
-      {/* Double clicking a person selects them and pops their card up beside them;
-          clicking empty canvas clears the selection (handled in TreeGraph). */}
+      {/* Clicking a person selects them; double clicking also pops their card up
+          beside them. Clicking empty canvas clears the selection. */}
       <main className="relative min-h-[300px] min-w-0 flex-[999_1_560px] overflow-hidden bg-canvas bg-dots">
         {view === 'family' ? (
           <FamilyView
             data={graphData}
             details={details}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={select}
+            onOpen={open}
             onAddChild={addChildOf}
             onAddSibling={addSiblingOf}
           >
@@ -270,7 +285,8 @@ export default function TreeView() {
             data={graphData}
             details={details}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={select}
+            onOpen={open}
             path={highlightedPath}
             onAddChild={addChildOf}
             onAddSibling={addSiblingOf}
@@ -282,7 +298,8 @@ export default function TreeView() {
             data={graphData}
             details={details}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={select}
+            onOpen={open}
             path={highlightedPath}
             onAddChild={addChildOf}
             onAddSibling={addSiblingOf}
@@ -299,7 +316,8 @@ export default function TreeView() {
             search={search}
             view={view}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={select}
+            onOpen={open}
             path={highlightedPath}
             onAddChild={addChildOf}
             onAddSibling={addSiblingOf}
@@ -321,28 +339,30 @@ export default function TreeView() {
           />
         )}
         {/* The calculator and Add member buttons float side by side in the top-right
-            corner of the canvas, under the user menu in the top bar. */}
-        <button
-          type="button"
-          aria-pressed={calculatorOpen}
-          aria-label="Relationship calculator"
-          title="Relationship calculator"
-          onClick={() => setCalculatorOpen((open) => !open)}
-          className={`absolute top-4 right-20 z-20 flex size-11 cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_6px_18px_rgba(15,42,67,0.2)] hover:opacity-90 ${
-            calculatorOpen ? 'ring-2 ring-accent ring-offset-2 ring-offset-canvas' : ''
-          }`}
-        >
-          <RelationshipIcon size={20} strokeWidth={1.8} />
-        </button>
-        <button
-          type="button"
-          aria-label="Add member"
-          title="Add member"
-          onClick={() => setDialog({ type: 'add' })}
-          className="absolute top-4 right-6 z-20 flex size-11 cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_6px_18px_rgba(15,42,67,0.2)] hover:opacity-90"
-        >
-          <PlusIcon size={20} strokeWidth={2.2} />
-        </button>
+            corner of the canvas, under the user menu in the top bar. Both are
+            hidden while the calculator is open; its own X closes it. */}
+        {!calculatorOpen && (
+          <>
+            <button
+              type="button"
+              aria-label="Relationship calculator"
+              title="Relationship calculator"
+              onClick={() => setCalculatorOpen(true)}
+              className="absolute top-4 right-20 z-20 flex size-11 cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_6px_18px_rgba(15,42,67,0.2)] hover:opacity-90"
+            >
+              <RelationshipIcon size={20} strokeWidth={1.8} />
+            </button>
+            <button
+              type="button"
+              aria-label="Add member"
+              title="Add member"
+              onClick={() => setDialog({ type: 'add' })}
+              className="absolute top-4 right-6 z-20 flex size-11 cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_6px_18px_rgba(15,42,67,0.2)] hover:opacity-90"
+            >
+              <PlusIcon size={20} strokeWidth={2.2} />
+            </button>
+          </>
+        )}
         {graphData && graphData.nodes.length === 0 && (
           <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-lg text-muted">
             This tree is empty. Use the + button in the top-right corner to add the first person.

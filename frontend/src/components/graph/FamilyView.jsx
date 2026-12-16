@@ -28,7 +28,7 @@ const Heading = ({ children }) => <h2 className="text-center text-[13px] font-me
  *  - details: the people list, for years
  *  - children: the selected person's card
  */
-export default function FamilyView({ data, details, selectedId, onSelect, onAddChild, onAddSibling, children }) {
+export default function FamilyView({ data, details, selectedId, onSelect, onOpen, onAddChild, onAddSibling, children }) {
   const family = useMemo(() => (data && details ? buildFamily(data, details) : null), [data, details])
   // the people who have been in the middle, the current one last
   const [trail, setTrail] = useState([])
@@ -59,9 +59,11 @@ export default function FamilyView({ data, details, selectedId, onSelect, onAddC
         type="button"
         data-person={id}
         aria-current={middle || undefined}
-        // one click or the keyboard; a double click's second click is ignored,
-        // as the layout has moved under the pointer by then
-        onClick={(e) => e.detail < 2 && onSelect(id)}
+        // one click selects. A double click's second click is ignored, as the
+        // layout has moved under the pointer by then, so only the person in the
+        // middle opens their card that way. The keyboard opens it directly.
+        onClick={(e) => e.detail < 2 && (e.detail === 0 ? onOpen(id) : onSelect(id))}
+        onDoubleClick={middle ? () => onOpen(id) : undefined}
         className={`flex min-h-16 w-36 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border bg-card px-2 py-2 text-center shadow-card hover:bg-hover ${
           middle ? 'border-accent ring-2 ring-accent' : 'border-rule'
         }`}

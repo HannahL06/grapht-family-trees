@@ -34,8 +34,8 @@ function Station({ person, selected, end, onPath, onPick }) {
       data-person={person.id}
       title={person.name}
       aria-pressed={selected}
-      // double click, or the keyboard (which reports no clicks)
-      onClick={(e) => (e.detail === 0 || e.detail === 2) && onPick(person.id)}
+      // one click selects; a double click, or Enter, also opens their card
+      onClick={(e) => onPick(person.id, e.detail !== 1)}
       className={`absolute flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-left shadow-card ${look} ${
         selected ? 'ring-[2.5px] ring-ink' : ''
       }`}
@@ -126,7 +126,7 @@ function ChildPicker({ title, childList, hidden, onChange, onClose }) {
  *  - details: the people list, for years
  *  - children: the selected person's card
  */
-export default function TimelineView({ data, details, selectedId, onSelect, path = null, onAddChild, onAddSibling, children }) {
+export default function TimelineView({ data, details, selectedId, onSelect, onOpen, path = null, onAddChild, onAddSibling, children }) {
   const family = useMemo(() => (data && details ? buildFamily(data, details) : null), [data, details])
   const roots = useMemo(() => (family ? findRoots(family) : []), [family])
   // children shown (true) or hidden (false) by hand; the rest follow what fits
@@ -222,10 +222,10 @@ export default function TimelineView({ data, details, selectedId, onSelect, path
   const ends = new Set(path?.ends ?? [])
   const pathEdges = new Set((path?.edges ?? []).map(([p, c]) => `${p}>${c}`))
 
-  function pick(id) {
+  function pick(id, open) {
     shownRef.current = id
     setPicking(null)
-    onSelect(id)
+    ;(open ? onOpen : onSelect)(id)
   }
 
   /** Show or hide some children, keeping their parents still on screen. */
