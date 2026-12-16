@@ -87,8 +87,8 @@ function FamilyUnit({ unit, selectedId, onPick, onToggle, pathIds, ends }) {
             data-person={p.id}
             title={p.name}
             aria-pressed={p.id === selectedId}
-            // double click, or the keyboard (which reports no clicks)
-            onClick={(e) => (e.detail === 0 || e.detail === 2) && onPick(p.id)}
+            // one click selects; a double click, or Enter, also opens their card
+            onClick={(e) => onPick(p.id, e.detail !== 1)}
             className={`absolute top-0 flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border px-2 text-center shadow-card ${look} ${
               p.id === selectedId ? 'ring-[2.5px] ring-ink' : ''
             }`}
@@ -128,7 +128,7 @@ function FamilyUnit({ unit, selectedId, onPick, onToggle, pathIds, ends }) {
  *  - details: the people list, for years
  *  - children: the selected person's card
  */
-export default function FoldTree({ data, details, selectedId, onSelect, path = null, onAddChild, onAddSibling, children }) {
+export default function FoldTree({ data, details, selectedId, onSelect, onOpen, path = null, onAddChild, onAddSibling, children }) {
   const family = useMemo(() => (data && details ? buildFamily(data, details) : null), [data, details])
   const roots = useMemo(() => (family ? findRoots(family) : []), [family])
   const [chosenRoot, setChosenRoot] = useState(null)
@@ -332,9 +332,9 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
     change((l) => l.ups.find((a) => a.key === key), openKeys, choice, next)
   }
 
-  function pick(id) {
+  function pick(id, open) {
     shownRef.current = id
-    onSelect(id)
+    ;(open ? onOpen : onSelect)(id)
   }
 
   function chooseRoot(id) {
