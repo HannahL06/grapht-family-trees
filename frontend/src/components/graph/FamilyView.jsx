@@ -59,8 +59,9 @@ export default function FamilyView({ data, details, selectedId, onSelect, onAddC
         type="button"
         data-person={id}
         aria-current={middle || undefined}
-        // double click, or the keyboard (which reports no clicks)
-        onClick={(e) => (e.detail === 0 || e.detail === 2) && onSelect(id)}
+        // one click or the keyboard; a double click's second click is ignored,
+        // as the layout has moved under the pointer by then
+        onClick={(e) => e.detail < 2 && onSelect(id)}
         className={`flex min-h-16 w-36 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border bg-card px-2 py-2 text-center shadow-card hover:bg-hover ${
           middle ? 'border-accent ring-2 ring-accent' : 'border-rule'
         }`}
@@ -84,7 +85,7 @@ export default function FamilyView({ data, details, selectedId, onSelect, onAddC
     <div className="absolute inset-0">
       <div
         ref={boxRef}
-        onClick={(e) => !e.target.closest('button') && onSelect(null)}
+        onClick={(e) => e.detail < 2 && !e.target.closest('button') && onSelect(null)}
         // room on the right for the selected person's card, where there is any
         className={`absolute inset-0 overflow-auto px-4 pt-16 pb-8 ${children ? 'lg:pr-80' : ''}`}
       >
