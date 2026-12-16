@@ -5,7 +5,8 @@
 import { JUNCTION_UNITS, PERSON_UNITS, seedSpots } from './mapLayout'
 
 export const MAX_PERSON_PX = 34
-const CACHE = 'grapht-map:4:'
+const MIN_PERSON_PX = 1.8 // zoomed right out, a person is still a visible dot
+const CACHE = 'grapht-map:5:'
 const KEEP = 3 // trees remembered
 
 /** What the worker needs, with ids sorted so the order data arrives in doesn't matter. */
@@ -16,7 +17,8 @@ function describe(graph, previous) {
     .mapEdges((edge, a, from, to) => [at.get(from), at.get(to), a.relation === 'MARRIED_TO'])
     .sort((a, b) => a[0] - b[0] || a[1] - b[1])
   // after an edit, start from where people were so the picture stays put
-  const start = previous.size
+  const kept = ids.filter((id) => previous.has(id)).length
+  const start = kept > ids.length / 2
     ? ids.map((id) => {
         const a = graph.getNodeAttributes(id)
         return [a.x, a.y]
@@ -131,7 +133,9 @@ export function fitMap(sigma) {
     labelSize: 11,
     grow: full, // the selection and ancestor enlargements scale the same way
   }))
-  sigma.setSetting('zoomToSizeRatioFunction', (ratio) => Math.max(ratio, full))
+  // circles shrink as you zoom out, but no further than a visible dot
+  const smallest = (PERSON_UNITS * ppu) / MIN_PERSON_PX
+  sigma.setSetting('zoomToSizeRatioFunction', (ratio) => Math.min(Math.max(ratio, full), smallest))
   sigma.setSetting('labelRenderedSizeThreshold', 14)
   sigma.setSetting('minCameraRatio', full / 2.5)
   sigma.setSetting('maxCameraRatio', 1.6)

@@ -9,7 +9,7 @@ const MAX_RESULTS = 50
  * Search: a button that expands into a field with a results list under it.
  * Searches `people` ({id, name, birth_year}, the tree page already has everyone from the
  * graph), so results appear as you type with no request to the server.
- * `onQuery` hears what is typed, so the large-tree bubble map can light up the
+ * `onQuery` hears what is typed, so the large-tree map can mark the
  * matches; Enter puts the list away to see them (`hint` says so).
  */
 function PersonSearch({ people, onPick, onQuery, hint }) {
@@ -128,10 +128,10 @@ export default function TreeToolbar({
         onChange={onViewChange}
         options={[
           { value: 'graph', label: 'Graph' },
-          { value: 'tree', label: 'Tree' },
-          { value: 'fold', label: 'Drop-down' },
+          // { value: 'tree', label: 'Tree' }, // hidden for the demo
+          { value: 'fold', label: 'Tree' },
           { value: 'family', label: 'Family' },
-          { value: 'timeline', label: 'Timeline' },
+          // { value: 'timeline', label: 'Timeline' }, // hidden for the demo
         ]}
       />
     </>

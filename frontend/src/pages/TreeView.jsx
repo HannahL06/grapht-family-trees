@@ -33,7 +33,7 @@ export default function TreeView() {
   const [searchParams] = useSearchParams()
   const [tree, setTree] = useState(null)
   const [error, setError] = useState('')
-  const [view, setView] = useState('graph') // 'graph' | 'tree' | 'fold' | 'family' | 'timeline'
+  const [view, setView] = useState('fold') // 'graph' | 'tree' | 'fold' | 'family' | 'timeline'
   const [graphData, setGraphData] = useState(null)
   const [details, setDetails] = useState(null) // years, for Drop-down and Family
   const [selectedId, setSelectedId] = useState(() => searchParams.get('selected'))
@@ -251,7 +251,7 @@ export default function TreeView() {
 
   return (
     <AppShell fill toolbar={toolbar}>
-      {/* Clicking a person selects them and pops their card up beside them;
+      {/* Double clicking a person selects them and pops their card up beside them;
           clicking empty canvas clears the selection (handled in TreeGraph). */}
       <main className="relative min-h-[300px] min-w-0 flex-[999_1_560px] overflow-hidden bg-canvas bg-dots">
         {view === 'family' ? (
@@ -328,8 +328,8 @@ export default function TreeView() {
           aria-label="Relationship calculator"
           title="Relationship calculator"
           onClick={() => setCalculatorOpen((open) => !open)}
-          className={`absolute top-4 right-20 z-20 flex size-11 cursor-pointer items-center justify-center rounded-full border border-rule text-accent shadow-card hover:bg-hover ${
-            calculatorOpen ? 'bg-chrome' : 'bg-card'
+          className={`absolute top-4 right-20 z-20 flex size-11 cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent shadow-[0_6px_18px_rgba(15,42,67,0.2)] hover:opacity-90 ${
+            calculatorOpen ? 'ring-2 ring-accent ring-offset-2 ring-offset-canvas' : ''
           }`}
         >
           <RelationshipIcon size={20} strokeWidth={1.8} />
