@@ -14,6 +14,8 @@ export const PERSON_UNITS = 40 // a person's radius on the map
 export const JUNCTION_UNITS = 9
 const LINK_UNITS = 110 // a typical parent line, centre to centre
 const GAP = 14 // least free space between two circles
+const SPREAD = 2.2 // how much further apart families are moved
+const TIGHT = 0.7 // how close each family is drawn together
 
 /** Generation of every node: how far it is below the oldest ancestors. */
 function generations(count, edges) {
@@ -106,19 +108,48 @@ function separate(spots, radius) {
   }
 }
 
+/**
+ * Pull families apart: move each family's junction outwards and draw its
+ * members in around it, so the groups stand out on a zoomed-out map. A person
+ * belongs to the couple they are part of, else to the one they were born to.
+ */
+function gather(spots, junction, edges) {
+  const home = junction.map((isJunction, i) => (isJunction ? i : null))
+  for (const [from, to] of edges) if (junction[to] && home[from] === null) home[from] = to
+  for (const [from, to] of edges) if (junction[from] && home[to] === null) home[to] = from
+  // a couple with no children has no junction: the one without a family follows the other
+  for (const [from, to, marriage] of edges) {
+    if (!marriage) continue
+    home[from] ??= home[to] ?? from
+    home[to] ??= home[from]
+  }
+  return spots.map(([x, y], i) => {
+    const [hx, hy] = spots[home[i] ?? i]
+    return [hx * SPREAD + (x - hx) * TIGHT, hy * SPREAD + (y - hy) * TIGHT]
+  })
+}
+
 /** The finished positions, [[x, y], ...] in the order of `ids`. */
 export function layoutMap(input) {
   const { ids, junction, edges, start } = input
   const count = ids.length
   if (count < 2) return ids.map(() => [0, 0])
   const seed = seedSpots(input)
+  const radius = junction.map((j) => (j ? JUNCTION_UNITS : PERSON_UNITS))
+  // after an edit everyone stays where they were; only new overlaps are undone
+  // (laying out again would pull the families apart once more each time)
+  if (start) {
+    const kept = seed.map(([x, y]) => [x, y])
+    separate(kept, radius)
+    return kept
+  }
   const graph = new Graph({ multi: true })
   seed.forEach(([x, y], i) => graph.addNode(i, { x, y }))
   for (const [from, to, marriage] of edges) {
     // partners hug their junction; children hang a little further out
     graph.addEdge(from, to, { weight: marriage || junction[to] ? 3 : 1 })
   }
-  const iterations = start ? 40 : count <= 800 ? 600 : count <= 4000 ? 300 : 150
+  const iterations = count <= 800 ? 600 : count <= 4000 ? 300 : 150
   forceAtlas2.assign(graph, {
     iterations,
     getEdgeWeight: 'weight',
@@ -145,6 +176,7 @@ export function layoutMap(input) {
       spot[1] *= LINK_UNITS / typical
     }
   }
-  separate(spots, junction.map((j) => (j ? JUNCTION_UNITS : PERSON_UNITS)))
-  return spots
+  const apart = gather(spots, junction, edges)
+  separate(apart, radius)
+  return apart
 }

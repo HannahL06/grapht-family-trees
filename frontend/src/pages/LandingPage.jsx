@@ -83,7 +83,7 @@ const SHOWCASE = [
   {
     image: 'family',
     title: 'See it your way',
-    text: 'Switch between the Graph, Tree, Drop-down and Family views. The Family view puts one person in the middle, with their parents, marriages, children and siblings around them.',
+    text: 'Switch between the Graph, Tree and Family views. The Family view puts one person in the middle, with their parents, marriages, children and siblings around them.',
     alt: 'The Family view: one person with their parents, two marriages and the children of each',
   },
 ]
