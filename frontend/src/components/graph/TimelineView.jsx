@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { buildFamily, findRoots } from '../../graph/fold'
+import { buildFamily, findRoots, startOptions } from '../../graph/fold'
 import {
   bestRoot,
   CARD_H,
@@ -34,7 +34,8 @@ function Station({ person, selected, end, onPath, onPick }) {
       data-person={person.id}
       title={person.name}
       aria-pressed={selected}
-      onClick={() => onPick(person.id)}
+      // double click, or the keyboard (which reports no clicks)
+      onClick={(e) => (e.detail === 0 || e.detail === 2) && onPick(person.id)}
       className={`absolute flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-left shadow-card ${look} ${
         selected ? 'ring-[2.5px] ring-ink' : ''
       }`}
@@ -432,7 +433,7 @@ export default function TimelineView({ data, details, selectedId, onSelect, path
             onChange={(e) => chooseRoot(e.target.value)}
             className="min-h-9 max-w-72 cursor-pointer rounded-lg border border-rule bg-card px-2 text-sm text-ink"
           >
-            {roots.map((r) => (
+            {startOptions(roots, rootId).map((r) => (
               <option key={r.id} value={r.id}>
                 {rootName(r.id)} ({r.descendants})
               </option>

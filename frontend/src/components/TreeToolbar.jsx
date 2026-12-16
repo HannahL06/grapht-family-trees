@@ -128,10 +128,10 @@ export default function TreeToolbar({
         onChange={onViewChange}
         options={[
           { value: 'graph', label: 'Graph' },
-          { value: 'tree', label: 'Tree' },
-          { value: 'fold', label: 'Drop-down' },
+          // { value: 'tree', label: 'Tree' }, // hidden for the demo
+          { value: 'fold', label: 'Tree' },
           { value: 'family', label: 'Family' },
-          { value: 'timeline', label: 'Timeline' },
+          // { value: 'timeline', label: 'Timeline' }, // hidden for the demo
         ]}
       />
     </>

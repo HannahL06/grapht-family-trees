@@ -153,6 +153,18 @@ export function findRoots(family) {
   return roots.sort((a, b) => b.descendants - a.descendants)
 }
 
+const START_OPTIONS = 15
+
+/**
+ * The roots listed in the "Start from" menu: the biggest families, plus the one
+ * on screen if it is not among them.
+ */
+export function startOptions(roots, shownId) {
+  const top = roots.slice(0, START_OPTIONS)
+  const shown = roots.slice(START_OPTIONS).find((r) => r.id === shownId)
+  return shown ? [...top, shown] : top
+}
+
 /** Shortest chain of children from `rootId` down to the card showing `targetId`. */
 function chainTo(family, rootId, targetId) {
   const from = new Map([[rootId, null]])

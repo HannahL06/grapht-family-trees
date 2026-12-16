@@ -59,7 +59,8 @@ export default function FamilyView({ data, details, selectedId, onSelect, onAddC
         type="button"
         data-person={id}
         aria-current={middle || undefined}
-        onClick={() => onSelect(id)}
+        // double click, or the keyboard (which reports no clicks)
+        onClick={(e) => (e.detail === 0 || e.detail === 2) && onSelect(id)}
         className={`flex min-h-16 w-36 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border bg-card px-2 py-2 text-center shadow-card hover:bg-hover ${
           middle ? 'border-accent ring-2 ring-accent' : 'border-rule'
         }`}

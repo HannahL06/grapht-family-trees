@@ -7,6 +7,7 @@ import {
   PERSON_W,
   revealPath,
   revealPerson,
+  startOptions,
 } from '../../graph/fold'
 
 const TOP = 72 // room for the "Start from" menu
@@ -86,7 +87,8 @@ function FamilyUnit({ unit, selectedId, onPick, onToggle, pathIds, ends }) {
             data-person={p.id}
             title={p.name}
             aria-pressed={p.id === selectedId}
-            onClick={() => onPick(p.id)}
+            // double click, or the keyboard (which reports no clicks)
+            onClick={(e) => (e.detail === 0 || e.detail === 2) && onPick(p.id)}
             className={`absolute top-0 flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border px-2 text-center shadow-card ${look} ${
               p.id === selectedId ? 'ring-[2.5px] ring-ink' : ''
             }`}
@@ -563,7 +565,7 @@ export default function FoldTree({ data, details, selectedId, onSelect, path = n
             onChange={(e) => chooseRoot(e.target.value)}
             className="min-h-9 max-w-72 cursor-pointer rounded-lg border border-rule bg-card px-2 text-sm text-ink"
           >
-            {roots.map((r) => (
+            {startOptions(roots, shownRootId).map((r) => (
               <option key={r.id} value={r.id}>
                 {rootName(r.id)} ({r.descendants})
               </option>

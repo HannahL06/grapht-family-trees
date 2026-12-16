@@ -261,21 +261,33 @@ export default function TreeGraph({
     // zoomed right out, a person can still be picked, but a stray click must not
     // open the dialog that a line or a junction does
     const dots = () => onlyDots(sigma, mapRef.current)
+    // A person is picked by double click. A single click on a junction, which
+    // stands for a couple, offers to add their child.
     sigma.on('clickNode', ({ node }) => {
-      // a junction stands for a couple: offer to add their child
-      if (isJunction(node)) {
-        if (!dots()) lineRef.current.onAddChild?.(sigma.getGraph().getNodeAttribute(node, 'parents'))
-      } else onSelectRef.current(node)
-    })
-    // a dot is too small to hit squarely, so a click beside one picks it
-    sigma.on('clickStage', ({ event }) => onSelectRef.current(dots() ? personNear(sigma, event) : null))
-    sigma.on('clickEdge', ({ edge, event }) => {
-      const graph = sigma.getGraph()
-      if (dots()) {
-        const near = personNear(sigma, event)
-        if (near) onSelectRef.current(near)
-        return
+      if (isJunction(node) && !dots()) {
+        lineRef.current.onAddChild?.(sigma.getGraph().getNodeAttribute(node, 'parents'))
       }
+    })
+    sigma.on('doubleClickNode', ({ node, preventSigmaDefault }) => {
+      preventSigmaDefault() // no zoom
+      if (!isJunction(node)) onSelectRef.current(node)
+    })
+    // a dot is too small to hit squarely, so a double click beside one picks it
+    const pickNear = ({ event, preventSigmaDefault }) => {
+      const near = dots() ? personNear(sigma, event) : null
+      if (!near) return
+      preventSigmaDefault()
+      onSelectRef.current(near)
+    }
+    sigma.on('doubleClickStage', pickNear)
+    sigma.on('doubleClickEdge', pickNear)
+    // a click on empty canvas clears the selection
+    sigma.on('clickStage', ({ event }) => {
+      if (!(dots() && personNear(sigma, event))) onSelectRef.current(null)
+    })
+    sigma.on('clickEdge', ({ edge }) => {
+      const graph = sigma.getGraph()
+      if (dots()) return
       const [source, target] = graph.extremities(edge)
       const { relation, parents } = graph.getEdgeAttributes(edge)
       // a line between a couple adds their child; a line to a child, a sibling
