@@ -69,16 +69,16 @@ function FamilyGraphIllustration() {
 // invented family.
 const SHOWCASE = [
   {
-    image: 'relationship',
-    title: 'Find how you’re related',
-    text: 'Pick two people and Grapht shows each way they are related through shared ancestors, not just the closest one, with the path highlighted on the tree.',
-    alt: 'The relationship calculator: two people who are both first and second cousins, with one path highlighted on their family tree',
-  },
-  {
     image: 'graph',
     title: 'Made for real families',
     text: 'Remarriages, half-siblings and marriages between cousins stay connected. The graph keeps everyone in one picture, however the lines cross.',
     alt: 'A family drawn as a graph of connected circles, one for each person',
+  },
+  {
+    image: 'relationship',
+    title: 'Find how you’re related',
+    text: 'Pick two people and Grapht shows each way they are related through shared ancestors, not just the closest one, with the path highlighted on the tree.',
+    alt: 'The Tree view with the relationship calculator: two people who are both first and second cousins, with one path highlighted',
   },
   {
     image: 'family',
@@ -170,7 +170,7 @@ export default function LandingPage() {
           <span aria-hidden="true" className="h-px w-7 bg-accent" />
         </p>
         <h1 className="mx-6 mt-4 text-center font-hero text-[clamp(44px,7vw,96px)] leading-[1.05] font-medium tracking-[-0.02em]">
-          See your <span className="text-accent">whole family.</span>
+          Discover <span className="text-accent">Connections</span>
         </h1>
         <p className="mx-auto mt-5 max-w-xl px-6 text-center text-lg leading-relaxed text-muted">
           Grapht turns the people in your family into a tree you can explore, search and keep up to

@@ -143,6 +143,7 @@ export default function TreeGraph({
   view,
   selectedId,
   onSelect,
+  onOpen,
   path = null,
   focus = null,
   onFocus,
@@ -164,6 +165,7 @@ export default function TreeGraph({
   const highlightedRef = useRef(null)
   const selectedRef = useRef(selectedId)
   const onSelectRef = useRef(onSelect)
+  const onOpenRef = useRef(onOpen)
   const lineRef = useRef({ onAddChild, onAddSibling })
   const lastViewRef = useRef(null)
   const viewRef = useRef({ size: MAX_SIZE, bbox: null }) // size and padding from the last fit
@@ -176,6 +178,7 @@ export default function TreeGraph({
     tokensRef.current = tokens
     pathRef.current = path
     onSelectRef.current = onSelect
+    onOpenRef.current = onOpen
     lineRef.current = { onAddChild, onAddSibling }
   })
 
@@ -261,33 +264,36 @@ export default function TreeGraph({
     // zoomed right out, a person can still be picked, but a stray click must not
     // open the dialog that a line or a junction does
     const dots = () => onlyDots(sigma, mapRef.current)
-    // A person is picked by double click. A single click on a junction, which
-    // stands for a couple, offers to add their child.
+    // One click selects a person; a double click also opens their card.
     sigma.on('clickNode', ({ node }) => {
-      if (isJunction(node) && !dots()) {
-        lineRef.current.onAddChild?.(sigma.getGraph().getNodeAttribute(node, 'parents'))
-      }
+      // a junction stands for a couple: offer to add their child
+      if (isJunction(node)) {
+        if (!dots()) lineRef.current.onAddChild?.(sigma.getGraph().getNodeAttribute(node, 'parents'))
+      } else onSelectRef.current(node)
     })
     sigma.on('doubleClickNode', ({ node, preventSigmaDefault }) => {
       preventSigmaDefault() // no zoom
-      if (!isJunction(node)) onSelectRef.current(node)
+      if (!isJunction(node)) onOpenRef.current(node)
     })
-    // a dot is too small to hit squarely, so a double click beside one picks it
-    const pickNear = ({ event, preventSigmaDefault }) => {
+    // a dot is too small to hit squarely, so a double click beside one opens it
+    const openNear = ({ event, preventSigmaDefault }) => {
       const near = dots() ? personNear(sigma, event) : null
       if (!near) return
       preventSigmaDefault()
-      onSelectRef.current(near)
+      onOpenRef.current(near)
     }
-    sigma.on('doubleClickStage', pickNear)
-    sigma.on('doubleClickEdge', pickNear)
+    sigma.on('doubleClickStage', openNear)
+    sigma.on('doubleClickEdge', openNear)
     // a click on empty canvas clears the selection
-    sigma.on('clickStage', ({ event }) => {
-      if (!(dots() && personNear(sigma, event))) onSelectRef.current(null)
-    })
-    sigma.on('clickEdge', ({ edge }) => {
+    // (a click beside a dot selects it instead)
+    sigma.on('clickStage', ({ event }) => onSelectRef.current(dots() ? personNear(sigma, event) : null))
+    sigma.on('clickEdge', ({ edge, event }) => {
       const graph = sigma.getGraph()
-      if (dots()) return
+      if (dots()) {
+        const near = personNear(sigma, event)
+        if (near) onSelectRef.current(near)
+        return
+      }
       const [source, target] = graph.extremities(edge)
       const { relation, parents } = graph.getEdgeAttributes(edge)
       // a line between a couple adds their child; a line to a child, a sibling

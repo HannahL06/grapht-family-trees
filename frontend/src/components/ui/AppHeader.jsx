@@ -17,7 +17,7 @@ export default function AppHeader({ toolbar }) {
 
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule px-6 py-3">
-      <Link to="/trees" aria-label="Grapht, your trees" className="flex items-center">
+      <Link to="/" aria-label="Grapht, home" className="flex items-center">
         <Logo className="h-10" />
       </Link>
       <nav className="flex gap-0.5">
